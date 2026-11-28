@@ -111,6 +111,8 @@ async def chat_with_attachments(
     requested_effort = str(form.get("effort") or "normal").strip().lower()
     effort = requested_effort if requested_effort in {"normal", "extra", "ultime"} else "normal"
     mode = str(form.get("mode") or "chat").strip()[:32]
+    application_instructions = str(form.get("application_instructions") or "").strip() or None
+    context = str(form.get("context") or "").strip() or None
     preferences = str(form.get("preferences") or "").strip() or None
     if preferences and len(preferences) > settings.max_preferences_chars:
         preferences = preferences[:settings.max_preferences_chars]
@@ -149,6 +151,8 @@ async def chat_with_attachments(
             model=model_alias,
             level=level_value,
             effort=effort,
+            application_instructions=application_instructions,
+            context=context,
             preferences=preferences,
             mode=mode,
             source=source,
