@@ -15,6 +15,9 @@ def test_openapi_exposes_stable_request_and_response_schemas(client):
     assert "effort" in chat_schema["properties"]
     assert "history" in chat_schema["properties"]
     assert chat_schema["properties"]["history"]["items"]["$ref"].endswith("/ConversationTurn")
+    assert chat_schema["properties"]["application_instructions"]["maxLength"] == 2000
+    assert chat_schema["properties"]["preferences"]["maxLength"] == 2000
+    assert chat_schema["properties"]["context"]["maxLength"] == 30_000
     assert "/api/usage" in schema["paths"]
     assert "/api/history/sync" in schema["paths"]
 
@@ -58,6 +61,47 @@ def test_anonymous_user_status_contract(client):
 def test_chat_rejects_missing_required_fields(client):
     response = client.post("/api/chat", json={})
     assert response.status_code == 422
+
+
+def test_chat_rejects_oversized_context_and_application_instructions(client):
+    base = {"message": "Bonjour", "model": "gemini-1.5-flash"}
+    context_response = client.post("/api/chat", json={**base, "context": "x" * 30_001})
+    instruction_response = client.post(
+        "/api/chat",
+        json={**base, "application_instructions": "x" * 2_001},
+    )
+    preferences_response = client.post(
+        "/api/chat",
+        json={**base, "preferences": "x" * 2_001},
+    )
+    assert context_response.status_code == 422
+    assert instruction_response.status_code == 422
+    assert preferences_response.status_code == 422
+
+
+def test_application_context_is_attached_as_data_not_as_preferences():
+    from llink_api.api.routes.chat import (
+        build_application_context_message,
+        build_system_instruction,
+    )
+
+    application_instructions = "Réponds uniquement à partir des cours attribués."
+    preferences = "Réponds en français."
+    context = '{"role":"teacher","courses":[{"name":"Mathématiques"}]}'
+
+    system = build_system_instruction(
+        "chat",
+        preferences,
+        application_instructions=application_instructions,
+    )
+    message = build_application_context_message("Quels sont mes cours ?", context)
+
+    assert application_instructions in system
+    assert preferences in system
+    assert context not in system
+    assert "CONTEXTE DE L'APPLICATION" in message
+    assert message.startswith("Quels sont mes cours ?")
+    assert context in message
 
 
 def test_chat_rejects_unconfigured_provider_before_opening_stream(client, monkeypatch):
