@@ -15,9 +15,9 @@ def test_openapi_exposes_stable_request_and_response_schemas(client):
     assert "effort" in chat_schema["properties"]
     assert "history" in chat_schema["properties"]
     assert chat_schema["properties"]["history"]["items"]["$ref"].endswith("/ConversationTurn")
-    assert chat_schema["properties"]["application_instructions"]["maxLength"] == 2000
-    assert chat_schema["properties"]["preferences"]["maxLength"] == 2000
-    assert chat_schema["properties"]["context"]["maxLength"] == 30_000
+    assert chat_schema["properties"]["application_instructions"]["anyOf"][0]["maxLength"] == 2000
+    assert chat_schema["properties"]["preferences"]["anyOf"][0]["maxLength"] == 2000
+    assert chat_schema["properties"]["context"]["anyOf"][0]["maxLength"] == 30_000
     assert "/api/usage" in schema["paths"]
     assert "/api/history/sync" in schema["paths"]
 
