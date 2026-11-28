@@ -27,9 +27,13 @@ Corps :
 - \`message\` et \`model\` obligatoires ; \`model\` est conservé pour compatibilité.
 - \`level\` facultatif : \`velora\`, \`satori\`, \`noetra\`, \`auren\`, \`omnis\`.
 - \`effort\` facultatif : \`normal\`, \`extra\`, \`ultime\`.
-- \`preferences\`, \`mode\`, \`source\`, \`source_language\`, \`target_language\` et \`data_collection_consent\` facultatifs. En mode \`translate\`, les champs de langue sont des codes ISO/BCP 47 transmis au backend ; le serveur construit l'instruction de traduction dans la paire demandée.
+- \`application_instructions\`, \`context\`, \`preferences\`, \`mode\`, \`source\`, \`source_language\`, \`target_language\` et \`data_collection_consent\` facultatifs.
+- \`application_instructions\` (2 000 caractères maximum) contient les règles de rôle et de périmètre définies par une application intégrée.
+- \`preferences\` (2 000 caractères maximum) reste réservé aux préférences personnelles.
+- \`context\` (30 000 caractères maximum) transporte séparément les données autorisées de l'application, par exemple le contexte scolaire filtré par ClassInk. Ces données sont ajoutées au message comme source d'information, et non aux préférences.
+- En mode \`translate\`, les champs de langue sont des codes ISO/BCP 47 transmis au backend ; le serveur construit l'instruction de traduction dans la paire demandée.
 
-Limite du message : 12 000 caractères ; préférences : 2 000 caractères. Le champ history accepte jusqu'à 24 tours antérieurs, chacun avec role (user, assistant ou ancien bot) et text. Le backend ne transmet que les 20 tours les plus récents et limite l'historique à 32 000 caractères pour contenir les coûts ; le message courant reste séparé.
+Limite du message : 12 000 caractères. Le champ history accepte jusqu'à 24 tours antérieurs, chacun avec role (user, assistant ou ancien bot) et text. Le backend ne transmet que les 20 tours les plus récents et limite l'historique à 32 000 caractères pour contenir les coûts ; le message courant et le contexte d'application restent séparés.
 
 Authorization facultative. Les sessions anonymes restent limitées à VELORA. Le serveur résout le niveau réel depuis Firestore et ne fait pas confiance au niveau envoyé par le navigateur. Un niveau supérieur au droit du compte retourne 403. Une configuration fournisseur manquante retourne 503 avant ouverture du flux.
 
@@ -100,7 +104,7 @@ Envoi multipart avec le champ fichier \`file\`. Authorization facultative. WebM,
 
 ### \`POST /api/chat/attachments\`
 
-Envoi multipart avec un champ \`files\` répété (plusieurs fichiers) et les champs de chat \`message\`, \`history\` (JSON), \`model\`, \`level\`, \`effort\`, \`mode\`, \`preferences\` et \`source\`. La réponse réutilise le flux \`text/event-stream\` de \`POST /api/chat\`.
+Envoi multipart avec un champ \`files\` répété (plusieurs fichiers) et les champs de chat \`message\`, \`history\` (JSON), \`model\`, \`level\`, \`effort\`, \`mode\`, \`application_instructions\`, \`context\`, \`preferences\` et \`source\`. La réponse réutilise le flux \`text/event-stream\` de \`POST /api/chat\`.
 
 - Jusqu'à 5 fichiers par message.
 - 10 Mo par fichier, 25 Mo au total ; valeurs configurables côté serveur.
