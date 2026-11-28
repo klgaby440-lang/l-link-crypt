@@ -167,6 +167,10 @@ class ChatPayload(BaseModel):
     model: str = Field(min_length=1, max_length=100)
     level: Optional[Literal["velora", "satori", "noetra", "auren", "omnis"]] = None
     effort: Literal["normal", "extra", "ultime"] = "normal"
+    # Les consignes de rôle de l'application sont distinctes des préférences personnelles.
+    application_instructions: Optional[str] = Field(default=None, max_length=get_settings().max_preferences_chars)
+    # Données autorisées fournies par une application intégrée (ex. contexte scolaire).
+    context: Optional[str] = Field(default=None, max_length=30_000)
     preferences: Optional[str] = Field(default=None, max_length=get_settings().max_preferences_chars)
     mode: Optional[str] = Field(default="chat", max_length=32)
     source: Optional[str] = Field(default="soko_master", max_length=100)
