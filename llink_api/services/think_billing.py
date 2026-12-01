@@ -216,6 +216,38 @@ def get_think_credit_catalog() -> dict[str, Any]:
     return payload
 
 
+
+def get_think_credit_quote(credits: int) -> dict[str, Any]:
+    """Récupère le devis CDF exact depuis Think, source de vérité du checkout."""
+    if credits < 1 or credits > 500000:
+        raise HTTPException(status_code=422, detail="Le nombre de crédits doit être compris entre 1 et 500 000.")
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{settings.think_api_base_url}/api/llink/credits/quote",
+            params={"credits": int(credits)},
+            headers=_think_headers(),
+            timeout=8.0,
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Impossible de calculer le montant des crédits auprès de Think.") from exc
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = {}
+    if response.status_code != 200:
+        status_code = response.status_code if 400 <= response.status_code < 500 else 503
+        raise HTTPException(status_code=status_code, detail=payload.get("detail") or "Think n'a pas pu calculer le montant de cet achat.")
+    if (
+        not isinstance(payload, dict)
+        or int(payload.get("credits") or 0) != int(credits)
+        or payload.get("currency") != "CDF"
+        or int(payload.get("amount_cdf") or 0) < 1
+    ):
+        raise HTTPException(status_code=502, detail="Think a retourné un devis de crédits incomplet.")
+    return payload
+
+
 def create_think_credit_checkout(
     *, think_user_id: int, credits: int, wallet_type: str, payment_method: str,
     checkout_id: str, mobile_money_account_id: int | None = None,
