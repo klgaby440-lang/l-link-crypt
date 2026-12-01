@@ -1831,21 +1831,124 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
         }
 
 
-        let libraryActiveTab = 'Suggérés';
-        function openHub(id){ closeRailOnMobile(); document.querySelectorAll('.hub-overlay').forEach(el=>el.classList.remove('active')); const el=document.getElementById(id); if(el) el.classList.add('active'); document.body.classList.add('hub-modal-open'); if(window.lucide) lucide.createIcons(); if(id==='planner-hub') renderPlannerTasks(); }
-        function closeHub(id){ const el=document.getElementById(id); if(el) el.classList.remove('active'); if(!document.querySelector('.hub-overlay.active')) document.body.classList.remove('hub-modal-open'); }
-        function sidebarBibliotheque(){ openHub('library-hub'); }
-        function sidebarPlanifier(){ openHub('planner-hub'); }
-        function setLibraryTab(btn){ libraryActiveTab=btn.dataset.libraryTab; document.querySelectorAll('[data-library-tab]').forEach(b=>b.classList.toggle('active',b===btn)); const items=document.getElementById('library-items'); const data={ 'Suggérés':[['Discussions récentes','messages-square','Retrouver tes échanges'],['Éléments enregistrés','bookmark','Garder l’essentiel']], 'Favoris':[['Favoris','star','Tes contenus favoris'],['Discussions épinglées','pin','Tes discussions importantes']], 'Dossiers':[['Créer un dossier','folder-plus','Organiser tes contenus'],['Mes projets','folder-kanban','Contenus de projets']], 'Images':[['Images partagées','images','Images de tes discussions'],['Importer une image','image-plus','Ajouter un visuel']]}; items.innerHTML=(data[libraryActiveTab]||[]).map(x=>`<button class="library-tile" onclick="openLibraryCollection('${x[0]}')"><i data-lucide="${x[1]}"></i><strong>${x[0]}</strong><small>${x[2]}</small></button>`).join(''); if(window.lucide)lucide.createIcons(); }
-        function filterLibrary(q){ const query=(q||'').toLowerCase(); document.querySelectorAll('#library-items .library-tile').forEach(el=>el.style.display=el.innerText.toLowerCase().includes(query)?'':'none'); }
-        function openLibraryCollection(name){ if(name==='Créer un dossier'){createLibraryFolder();return;} alert(name+' : cette collection est prête à être organisée dans Llink.'); }
-        function createLibraryFolder(){ const name=prompt('Nom du dossier'); if(!name||!name.trim())return; const items=document.getElementById('library-items'); const tile=document.createElement('button'); tile.className='library-tile'; tile.innerHTML='<i data-lucide="folder"></i><strong></strong><small>Dossier personnel</small>'; tile.querySelector('strong').textContent=name.trim(); items.prepend(tile); if(window.lucide)lucide.createIcons(); }
-        function toggleLibraryMenu(){ alert('Bibliothèque Llink · Choisis un onglet, recherche un élément ou crée un dossier.'); }
-        function createPlannerTask(){ const title=prompt('Quelle tâche veux-tu planifier ?'); if(!title||!title.trim())return; const tasks=JSON.parse(localStorage.getItem('llink_planner_tasks')||'[]'); tasks.unshift({id:Date.now(),title:title.trim(),date:'À planifier',done:false}); localStorage.setItem('llink_planner_tasks',JSON.stringify(tasks)); renderPlannerTasks(); }
-        function renderPlannerTasks(){ const box=document.getElementById('planner-task-list'); if(!box)return; const tasks=JSON.parse(localStorage.getItem('llink_planner_tasks')||'[]'); if(!tasks.length){box.innerHTML='<div class="task-empty"><i data-lucide="calendar-clock"></i><div style="font-weight:700;color:#f4f4f5;margin-bottom:6px">Aucune tâche pour le moment</div><div>Appuie sur « Nouvelle tâche » pour commencer à organiser ton temps.</div></div>'; } else {box.innerHTML=tasks.map(t=>`<div class="task-card"><div class="task-card-top"><input class="task-check" type="checkbox" ${t.done?'checked':''} onchange="togglePlannerTask(${t.id},this.checked)"><div style="flex:1"><div class="task-name" style="${t.done?'text-decoration:line-through;opacity:.6':''}">${escapeHubText(t.title)}</div><div class="task-meta">${t.done?'Terminée':'À faire'} · ${t.date}</div></div><button class="hub-action" style="width:36px;height:36px;flex-basis:36px" onclick="deletePlannerTask(${t.id})" aria-label="Supprimer"><i data-lucide="trash-2"></i></button></div></div>`).join(''); } if(window.lucide)lucide.createIcons(); }
+        let libraryActiveTab='Suggérés',librarySearchQuery='',libraryCache={recent_chats:[],favorite_chats:[],folders:[],images:[]},plannerLoadError='',libraryLoadError='';
+        function hubOwnerUid(){return String(window.auth?.currentUser?.uid||'local');}
+        function hubCloudReady(){return Boolean(window.auth?.currentUser&&navigator.onLine);}
+        function hubRandomId(){return window.crypto?.randomUUID?window.crypto.randomUUID().replace(/-/g,''):(''+Date.now().toString(16)+Math.random().toString(16).slice(2)).slice(0,32);}
+        async function hubApi(path,options={}){if(!window.auth?.currentUser)throw new Error('Connecte-toi pour synchroniser ces éléments.');const response=await fetch(SERVER_URL+path,{...options,headers:{...await llinkAuthHeaders(true),...(options.headers||{})},cache:'no-store'});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||('Erreur serveur HTTP '+response.status));return data;}
+        function openHub(id){closeRailOnMobile();document.querySelectorAll('.hub-overlay').forEach(el=>el.classList.remove('active'));const el=document.getElementById(id);if(el)el.classList.add('active');document.body.classList.add('hub-modal-open');if(window.lucide)lucide.createIcons();if(id==='planner-hub')loadPlannerTasks();if(id==='library-hub')loadLibraryData();}
+        function closeHub(id){const el=document.getElementById(id);if(el)el.classList.remove('active');if(!document.querySelector('.hub-overlay.active'))document.body.classList.remove('hub-modal-open');}
+        function sidebarBibliotheque(){openHub('library-hub');}
+        function sidebarPlanifier(){openHub('planner-hub');}
+
+        async function flushPlannerTasks(uid){
+            if(!uid||uid==='local'||!navigator.onLine)return;
+            for(const t of await db.plannerTasks.where('ownerUid').equals(uid).toArray()){
+                try{
+                    if(t.pendingDelete){if(!t.pendingSync)await hubApi('/api/planner/tasks/'+encodeURIComponent(t.id),{method:'DELETE'});await db.plannerTasks.delete(t.id);}
+                    else if(t.pendingSync){const d=await hubApi('/api/planner/tasks',{method:'POST',body:JSON.stringify({id:t.id,title:t.title,date:t.date,done:!!t.done})});await db.plannerTasks.put({...t,...d.task,pendingSync:false,pendingUpdate:false,pendingDelete:false,ownerUid:uid});}
+                    else if(t.pendingUpdate){const d=await hubApi('/api/planner/tasks/'+encodeURIComponent(t.id),{method:'PATCH',body:JSON.stringify({title:t.title,date:t.date,done:!!t.done})});await db.plannerTasks.put({...t,...d.task,pendingUpdate:false,ownerUid:uid});}
+                }catch(e){console.warn('Synchronisation tâche reportée :',e.message);}
+            }
+        }
+        async function loadPlannerTasks(){
+            const box=document.getElementById('planner-task-list');if(!box)return;
+            const uid=hubOwnerUid();plannerLoadError='';
+            if(hubCloudReady())try{
+                await flushPlannerTasks(uid);const d=await hubApi('/api/planner/tasks');
+                for(const t of d.tasks||[]){const old=await db.plannerTasks.get(t.id);if(old&&(old.pendingSync||old.pendingUpdate||old.pendingDelete))continue;await db.plannerTasks.put({...t,ownerUid:uid,pendingSync:false,pendingUpdate:false,pendingDelete:false});}
+            }catch(e){plannerLoadError=e.message;}
+            const tasks=await db.plannerTasks.where('ownerUid').equals(uid).toArray();
+            tasks.sort((a,b)=>(Number(b.updated_at||b.updatedAt)||0)-(Number(a.updated_at||a.updatedAt)||0));renderPlannerTasks(tasks);
+        }
+        function renderPlannerTasks(tasks){
+            const box=document.getElementById('planner-task-list');if(!box||!Array.isArray(tasks))return;
+            box.innerHTML=tasks.filter(t=>!t.pendingDelete).length?tasks.filter(t=>!t.pendingDelete).map(t=>'<div class="task-card"><div class="task-card-top"><input class="task-check" type="checkbox" '+(t.done?'checked':'')+' onchange="togglePlannerTask(\''+escapeHubText(t.id)+'\',this.checked)" aria-label="Terminer"><div style="flex:1;min-width:0"><div class="task-name" style="'+(t.done?'text-decoration:line-through;opacity:.6':'')+'">'+escapeHubText(t.title)+'</div><div class="task-meta">'+(t.done?'Terminée':'À faire')+' · '+escapeHubText(t.date||'À planifier')+(t.pendingSync||t.pendingUpdate?' · Synchronisation en attente':'')+'</div></div><button class="hub-action" style="width:36px;height:36px;flex-basis:36px" onclick="deletePlannerTask(\''+escapeHubText(t.id)+'\')" aria-label="Supprimer"><i data-lucide="trash-2"></i></button></div></div>').join(''):'<div class="task-empty"><i data-lucide="calendar-clock"></i><div style="font-weight:700;margin-bottom:6px">Aucune tâche pour le moment</div><div>Ajoute une tâche ici ou demande directement à Llink de la planifier.</div></div>';
+            if(plannerLoadError)box.insertAdjacentHTML('beforeend','<div class="task-meta">'+escapeHubText(plannerLoadError)+'</div>');if(window.lucide)lucide.createIcons();
+        }
+        async function createPlannerTask(){
+            const title=prompt('Quelle tâche veux-tu planifier ?');if(!title||!title.trim())return;
+            const date=prompt('Pour quelle date ? (facultatif)','')||'À planifier',uid=hubOwnerUid();
+            let t={id:hubRandomId(),ownerUid:uid,title:title.trim(),date:date.trim()||'À planifier',done:false,created_at:Date.now(),updated_at:Date.now(),pendingSync:false,pendingUpdate:false,pendingDelete:false};
+            if(hubCloudReady()){try{const d=await hubApi('/api/planner/tasks',{method:'POST',body:JSON.stringify({id:t.id,title:t.title,date:t.date,done:false})});t={...t,...d.task};}catch(e){alert('Tâche non enregistrée : '+e.message);return;}}
+            else if(uid!=='local')t.pendingSync=true;
+            await db.plannerTasks.put(t);await loadPlannerTasks();
+        }
+        async function togglePlannerTask(id,done){
+            const t=await db.plannerTasks.get(String(id));if(!t)return;t.done=!!done;t.updated_at=Date.now();
+            if(hubCloudReady()&&!t.pendingSync){try{const d=await hubApi('/api/planner/tasks/'+encodeURIComponent(t.id),{method:'PATCH',body:JSON.stringify({done:t.done})});Object.assign(t,d.task);t.pendingUpdate=false;}catch(e){alert('Modification impossible : '+e.message);return;}}
+            else if(t.ownerUid!=='local')t.pendingUpdate=true;
+            await db.plannerTasks.put(t);await loadPlannerTasks();
+        }
+        async function deletePlannerTask(id){
+            const t=await db.plannerTasks.get(String(id));if(!t||!confirm('Supprimer « '+t.title+' » ?'))return;
+            if(hubCloudReady()&&!t.pendingSync){try{await hubApi('/api/planner/tasks/'+encodeURIComponent(t.id),{method:'DELETE'});await db.plannerTasks.delete(t.id);}catch(e){alert('Suppression impossible : '+e.message);return;}}
+            else if(t.pendingSync||t.ownerUid==='local')await db.plannerTasks.delete(t.id);else{t.pendingDelete=true;await db.plannerTasks.put(t);}
+            await loadPlannerTasks();
+        }
+
+        async function flushLibraryFolders(uid){
+            if(!uid||uid==='local'||!navigator.onLine)return;
+            for(const f of await db.libraryFolders.where('ownerUid').equals(uid).toArray())try{
+                if(f.pendingDelete){if(f.cloudId)await hubApi('/api/library/folders/'+encodeURIComponent(f.cloudId),{method:'DELETE'});await db.libraryFolders.delete(f.id);}
+                else if(f.pendingSync){const d=await hubApi('/api/library/folders',{method:'POST',body:JSON.stringify({name:f.name})});await db.libraryFolders.delete(f.id);await db.libraryFolders.put({...d.folder,ownerUid:uid,cloudId:d.folder.id,pendingSync:false});}
+            }catch(e){console.warn('Synchronisation dossier reportée :',e.message);}
+        }
+        async function flushLibraryFavorites(uid){
+            if(!uid||uid==='local'||!navigator.onLine||localStorage.getItem('llink_sync')==='0')return;
+            for(const c of await db.chats.where('ownerUid').equals(uid).filter(x=>x.pendingFavoriteSync).toArray())try{
+                if(!c.syncId)c.syncId=String(c.id);const msgs=await db.msgs.where('chatId').equals(c.id).toArray();msgs.sort((a,b)=>(Number(a.id)||0)-(Number(b.id)||0));
+                const body={...c,messages:msgs.map(m=>({id:m.id,role:m.role,text:m.text,attachments:m.attachments||[]}))};delete body.ownerUid;delete body.pendingFavoriteSync;
+                const r=await fetch(SERVER_URL+'/api/history/sync',{method:'POST',headers:await llinkAuthHeaders(true),body:JSON.stringify(body),cache:'no-store'});if(!r.ok)throw new Error('Synchronisation historique HTTP '+r.status);
+                await hubApi('/api/library/favorites/'+encodeURIComponent(c.syncId),{method:'PUT',body:JSON.stringify({favorite:!!c.favorite})});
+                await db.chats.update(c.id,{syncId:c.syncId,ownerUid:uid,pendingFavoriteSync:false});
+            }catch(e){console.warn('Favori cloud en attente :',e.message);}
+        }
+        async function loadLibraryData(){
+            const uid=hubOwnerUid();libraryLoadError='';let remote={recent_chats:[],favorite_chats:[],folders:[],images:[]};
+            if(hubCloudReady())try{await flushLibraryFolders(uid);await flushLibraryFavorites(uid);remote=await hubApi('/api/library');}catch(e){libraryLoadError=e.message;}
+            const localChats=uid==='local'?await db.chats.toArray():await db.chats.where('ownerUid').equals(uid).toArray(),map=new Map();
+            for(const c of [...(remote.recent_chats||[]),...(remote.favorite_chats||[])])if(c.syncId)map.set(String(c.syncId),{...c,favorite:!!c.favorite});
+            for(const c of localChats){const id=String(c.syncId||c.id),old=map.get(id)||{};map.set(id,{...old,syncId:id,title:c.title||old.title||'Discussion Llink',mode:c.mode||old.mode||'chat',time:c.time||old.time||0,favorite:!!c.favorite||!!old.favorite,localId:c.id});}
+            const folders=remote.folders||[],locals=uid==='local'?await db.libraryFolders.toArray():await db.libraryFolders.where('ownerUid').equals(uid).toArray(),fm=new Map();
+            folders.forEach(x=>fm.set(String(x.id),{...x,cloudId:x.id}));locals.filter(x=>!x.pendingDelete).forEach(x=>fm.set(String(x.cloudId||x.id),x));
+            const assets=uid==='local'?await db.libraryAssets.toArray():await db.libraryAssets.where('ownerUid').equals(uid).toArray();
+            libraryCache={recent_chats:Array.from(map.values()).sort((a,b)=>(Number(b.time)||0)-(Number(a.time)||0)),favorite_chats:Array.from(map.values()).filter(x=>x.favorite),folders:Array.from(fm.values()),images:[...assets.map(x=>({...x,localAsset:true,assetId:x.id})),...(remote.images||[])]};
+            renderLibraryItems();
+        }
+        function conversationLibraryEntry(c){
+            const id=encodeURIComponent(String(c.syncId||'')),title=escapeHubText(c.title||'Discussion Llink'),when=c.time?new Date(Number(c.time)).toLocaleDateString('fr-FR'):'';
+            return '<div class="library-entry"><button class="library-tile" onclick="openLibraryConversation(decodeURIComponent(\''+id+'\'))"><i data-lucide="messages-square"></i><strong>'+title+'</strong><small>'+escapeHubText(String(c.mode||'chat').toUpperCase())+(when?' · '+when:'')+'</small><small>Ouvrir la conversation</small></button><button class="library-star" onclick="toggleLibraryFavorite(decodeURIComponent(\''+id+'\'))" aria-label="Favori"><i data-lucide="star"></i></button></div>';
+        }
+        function renderLibraryItems(){
+            const root=document.getElementById('library-items');if(!root)return;const q=librarySearchQuery.trim().toLocaleLowerCase('fr');let html='';
+            if(libraryActiveTab==='Suggérés'||libraryActiveTab==='Favoris'){
+                const a=(libraryActiveTab==='Favoris'?libraryCache.favorite_chats:libraryCache.recent_chats).filter(x=>!q||String(x.title||'').toLocaleLowerCase('fr').includes(q));
+                html=a.map(conversationLibraryEntry).join('')||'<div class="task-empty"><i data-lucide="messages-square"></i><div style="font-weight:700">Aucune conversation</div><div>'+(libraryActiveTab==='Favoris'?'Ajoute une conversation avec l’étoile pour la retrouver ici.':'Les conversations enregistrées apparaîtront ici.')+'</div></div>';
+            }else if(libraryActiveTab==='Dossiers'){
+                const a=libraryCache.folders.filter(x=>!q||String(x.name||'').toLocaleLowerCase('fr').includes(q));
+                html=a.map(x=>'<div class="library-entry"><button class="library-tile" onclick="openLibraryFolder(\''+escapeHubText(x.id)+'\')"><i data-lucide="folder"></i><strong>'+escapeHubText(x.name)+'</strong><small>Dossier personnel</small></button><button class="library-star" onclick="deleteLibraryFolder(\''+escapeHubText(x.id)+'\')" aria-label="Supprimer"><i data-lucide="trash-2"></i></button></div>').join('')||'<div class="task-empty"><i data-lucide="folder"></i><div style="font-weight:700">Aucun dossier</div><div>Crée un dossier pour commencer à organiser ta bibliothèque.</div></div>';
+            }else{
+                const a=libraryCache.images.filter(x=>!q||String(x.name||'').toLocaleLowerCase('fr').includes(q));
+                html=a.map(x=>x.localAsset?'<div class="library-entry"><button class="library-tile" onclick="previewLibraryAsset(\''+escapeHubText(x.assetId)+'\')"><i data-lucide="image"></i><strong>'+escapeHubText(x.name)+'</strong><small>Enregistrée sur cet appareil</small></button><button class="library-star" onclick="deleteLibraryAsset(\''+escapeHubText(x.assetId)+'\')" aria-label="Supprimer"><i data-lucide="trash-2"></i></button></div>':'<button class="library-tile" onclick="openLibraryConversation(decodeURIComponent(\''+encodeURIComponent(String(x.syncId||''))+'\'))"><i data-lucide="image"></i><strong>'+escapeHubText(x.name)+'</strong><small>Dans « '+escapeHubText(x.conversation_title||'Discussion')+' » · Ouvrir la discussion</small></button>').join('')||'<div class="task-empty"><i data-lucide="images"></i><div style="font-weight:700">Aucune image enregistrée</div><div>Importe une image ou retrouve celles de tes discussions.</div></div>';
+            }
+            if(libraryLoadError)html+='<div class="task-meta">'+escapeHubText(libraryLoadError)+' · Les éléments locaux restent accessibles.</div>';root.innerHTML=html;if(window.lucide)lucide.createIcons();
+        }
+        function setLibraryTab(btn){libraryActiveTab=btn.dataset.libraryTab;document.querySelectorAll('[data-library-tab]').forEach(b=>b.classList.toggle('active',b===btn));renderLibraryItems();}
+        function filterLibrary(q){librarySearchQuery=q||'';renderLibraryItems();}
+        function openLibraryCollection(name){const tab={'Discussions récentes':'Suggérés','Éléments enregistrés':'Favoris','Favoris':'Favoris','Discussions épinglées':'Favoris','Images partagées':'Images'}[name]||name;if(name==='Créer un dossier'){createLibraryFolder();return;}if(name==='Importer une image'){document.getElementById('library-import-input')?.click();return;}if(name==='Mes projets'){if(typeof selectAppMode==='function')selectAppMode('work');return;}const b=document.querySelector('[data-library-tab="'+tab+'"]');if(b)setLibraryTab(b);}
+        async function createLibraryFolder(){const name=prompt('Nom du dossier');if(!name||!name.trim())return;const uid=hubOwnerUid();let f={id:hubRandomId(),ownerUid:uid,name:name.trim(),created_at:Date.now(),pendingSync:false};if(hubCloudReady()){try{const d=await hubApi('/api/library/folders',{method:'POST',body:JSON.stringify({name:f.name})});f={...d.folder,ownerUid:uid,cloudId:d.folder.id};}catch(e){alert('Dossier non enregistré : '+e.message);return;}}else if(uid!=='local')f.pendingSync=true;await db.libraryFolders.put(f);await loadLibraryData();}
+        async function deleteLibraryFolder(id){const f=await db.libraryFolders.get(String(id))||libraryCache.folders.find(x=>String(x.id)===String(id));if(!f||!confirm('Supprimer le dossier « '+f.name+' » ?'))return;if(hubCloudReady()&&f.cloudId){try{await hubApi('/api/library/folders/'+encodeURIComponent(f.cloudId),{method:'DELETE'});await db.libraryFolders.delete(f.id);}catch(e){alert('Suppression impossible : '+e.message);return;}}else if(f.pendingSync||!f.cloudId)await db.libraryFolders.delete(f.id);else{f.pendingDelete=true;await db.libraryFolders.put(f);}await loadLibraryData();}
+        function openLibraryFolder(id){const f=libraryCache.folders.find(x=>String(x.id)===String(id));if(f)alert('Dossier « '+f.name+' » enregistré dans ta bibliothèque.');}
+        async function toggleLibraryFavorite(id){let c=await db.chats.where('syncId').equals(String(id)).first();if(!c){await window.restoreHistory?.();c=await db.chats.where('syncId').equals(String(id)).first();}if(c)await window.toggleChatFavorite(c.id);else alert('Conversation introuvable. Restaure ton historique puis réessaie.');}
+        async function openLibraryConversation(id){let c=await db.chats.where('syncId').equals(String(id)).first();if(!c){await window.restoreHistory?.();c=await db.chats.where('syncId').equals(String(id)).first();}if(!c){alert('Conversation introuvable sur cet appareil. Connecte-toi pour restaurer ton historique.');return;}await window.switchChat(c.id);closeHub('library-hub');}
+        async function previewLibraryAsset(id){const a=await db.libraryAssets.get(String(id));if(!a||!(a.blob instanceof Blob))return;const url=URL.createObjectURL(a.blob),o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:10100;background:#000d;display:flex;align-items:center;justify-content:center;padding:20px';o.innerHTML='<div style="max-width:92vw;max-height:90vh;display:flex;flex-direction:column;gap:10px;color:white"><button type="button" style="align-self:flex-end;padding:8px">Fermer</button><img src="'+url+'" alt="'+escapeHubText(a.name)+'" style="max-width:100%;max-height:78vh;object-fit:contain"><small>'+escapeHubText(a.name)+'</small></div>';const close=()=>{URL.revokeObjectURL(url);o.remove();};o.querySelector('button').onclick=close;o.addEventListener('click',e=>{if(e.target===o)close();});document.body.appendChild(o);}
+        async function deleteLibraryAsset(id){if(confirm('Supprimer cette image ?')){await db.libraryAssets.delete(String(id));await loadLibraryData();}}
+        async function importLibraryImages(input){const files=Array.from(input.files||[]);input.value='';const uid=hubOwnerUid();let n=0;for(const f of files){if(!f.type.startsWith('image/')||f.size>12*1024*1024)continue;await db.libraryAssets.put({id:hubRandomId(),ownerUid:uid,name:f.name.slice(0,180),type:f.type,size:f.size,blob:f,createdAt:Date.now()});n++;}if(!n&&files.length)alert('Images non importées : formats image et 12 Mo maximum.');await loadLibraryData();}
+        function toggleLibraryMenu(){if(libraryActiveTab==='Dossiers')createLibraryFolder();else loadLibraryData();}
         function escapeHubText(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-        function togglePlannerTask(id,done){const tasks=JSON.parse(localStorage.getItem('llink_planner_tasks')||'[]');const t=tasks.find(x=>x.id===id);if(t)t.done=done;localStorage.setItem('llink_planner_tasks',JSON.stringify(tasks));renderPlannerTasks();}
-        function deletePlannerTask(id){const tasks=JSON.parse(localStorage.getItem('llink_planner_tasks')||'[]').filter(x=>x.id!==id);localStorage.setItem('llink_planner_tasks',JSON.stringify(tasks));renderPlannerTasks();}
+        window.toggleChatFavorite=async function(id,event){if(event)event.stopPropagation();const c=await db.chats.get(Number(id));if(!c)return;await db.chats.update(c.id,{favorite:!c.favorite,pendingFavoriteSync:true});if(hubCloudReady()&&localStorage.getItem('llink_sync')!=='0')await flushLibraryFavorites(hubOwnerUid());if(typeof window.loadHistory==='function')await window.loadHistory();if(document.getElementById('library-hub')?.classList.contains('active'))await loadLibraryData();};
+        window.addEventListener('online',()=>{if(document.getElementById('planner-hub')?.classList.contains('active'))loadPlannerTasks();if(document.getElementById('library-hub')?.classList.contains('active'))loadLibraryData();});
         function showPlannerHelp(){openHelpPage();}
         function filterSettings(q){const query=(q||'').toLowerCase();const panel=document.querySelector('#settings-modal .settings-panel');if(!panel)return;panel.querySelectorAll('.space-y-\[0\.45rem\] > button, .space-y-\[0\.45rem\] > .hub-section-label').forEach(el=>{el.style.display=!query||el.innerText.toLowerCase().includes(query)?'':'none';});}
 
