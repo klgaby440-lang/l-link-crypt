@@ -1162,6 +1162,46 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
             return true;
         };
 
+        let creditQuoteSequence = 0;
+        window.refreshCreditQuote = async () => {
+            const input = document.getElementById("llink-credit-amount");
+            const total = document.getElementById("llink-credit-total");
+            const buy = document.getElementById("llink-credit-buy");
+            if (!input || !total || !buy) return false;
+            const credits = Number(input.value);
+            const minimum = Number(input.min) || 1;
+            const maximum = Number(input.max) || 500000;
+            const sequence = ++creditQuoteSequence;
+            total.dataset.credits = "";
+            total.dataset.amount = "";
+            buy.disabled = true;
+            if (!Number.isInteger(credits) || credits < minimum || credits > maximum) {
+                total.textContent = "Choisis entre " + minimum + " et " + maximum.toLocaleString("fr-FR") + " crédits.";
+                return false;
+            }
+            total.textContent = "Calcul du montant total…";
+            try {
+                const response = await fetch(SERVER_URL + "/api/credits/quote?credits=" + encodeURIComponent(credits), {
+                    headers: await llinkAuthHeaders(true), cache: "no-store"
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.detail || "Calcul du prix indisponible.");
+                if (sequence !== creditQuoteSequence) return false;
+                const amount = Number(data.amount_cdf);
+                if (!Number.isInteger(amount) || amount < 1 || Number(data.credits) !== credits || data.currency !== "CDF") {
+                    throw new Error("Think a retourné un montant invalide.");
+                }
+                total.textContent = "Montant total : " + new Intl.NumberFormat("fr-FR", {maximumFractionDigits: 0}).format(amount) + " CDF";
+                total.dataset.credits = String(credits);
+                total.dataset.amount = String(amount);
+                buy.disabled = false;
+                return true;
+            } catch (error) {
+                if (sequence === creditQuoteSequence) total.textContent = "Montant indisponible : " + (error.message || "réessaie.");
+                return false;
+            }
+        };
+
         window.refreshCreditWallet = async () => {
             const [walletResponse, catalogResponse] = await Promise.all([
                 fetch(SERVER_URL + "/api/credits/wallet", { headers: await llinkAuthHeaders(true), cache: "no-store" }),
@@ -1192,6 +1232,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
                     } else if (currentAmount > maximumCredits) {
                         amountInput.value = String(maximumCredits);
                     }
+                    amountInput.oninput = () => window.refreshCreditQuote();
                 }
             }
             return {wallet, catalog};
@@ -1204,7 +1245,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
                 overlay = document.createElement("div");
                 overlay.id = "llink-credit-wallet";
                 overlay.style.cssText = "position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,.58);display:flex;align-items:center;justify-content:center;padding:16px";
-                overlay.innerHTML = '<section style="width:min(100%,480px);max-height:92dvh;overflow:auto;background:var(--panel-bg,#fff);color:var(--text-primary,#171717);border:1px solid var(--panel-border,#ddd);border-radius:24px;padding:22px;box-shadow:0 24px 80px #0005"><header style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><h2 style="font-size:22px;font-weight:800">Mon portefeuille Llink</h2><p style="opacity:.7;font-size:13px">Achète des crédits à ton rythme, sans abonnement.</p></div><button id="llink-credit-close" style="font-size:24px;padding:4px 10px">×</button></header><div id="llink-credit-wallet-body" style="margin-top:16px"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><div style="padding:12px;border-radius:14px;background:var(--surface-light,#f3f3f3)"><small>Online</small><strong data-balance="online" style="display:block;font-size:22px">—</strong></div><div style="padding:12px;border-radius:14px;background:var(--surface-light,#f3f3f3)"><small>Gratuits / jour</small><strong data-balance="free" style="display:block;font-size:22px">—</strong></div><div style="padding:12px;border-radius:14px;background:var(--surface-light,#f3f3f3)"><small>Offline</small><strong data-balance="offline" style="display:block;font-size:22px">—</strong></div></div><p data-credit-rate style="font-size:13px;margin:12px 0;font-weight:700">1 crédit = 0,01 USD</p><div style="display:grid;gap:10px"><label>Nombre de crédits<input id="llink-credit-amount" type="number" min="1" max="500000" step="1" value="100" style="width:100%;padding:12px;border:1px solid #aaa;border-radius:12px;background:transparent;color:inherit"></label><small>Limites : <span data-credit-min>1</span> à <span data-credit-max>500000</span> crédits. Le montant CDF est calculé par Think.</small><label>Moyen de paiement<select id="llink-credit-method" style="width:100%;padding:12px;border:1px solid #aaa;border-radius:12px;background:transparent;color:inherit"><option value="AIRTEL_CD">Airtel Money</option><option value="OM_CD">Orange Money</option><option value="MPESA_CD">M-Pesa</option><option value="AFRICELL_CD">Africell Money</option></select></label><label>Numéro Mobile Money enregistré<select id="llink-credit-account" style="width:100%;padding:12px;border:1px solid #aaa;border-radius:12px;background:transparent;color:inherit"><option value="">Choisir au paiement</option></select></label><button id="llink-credit-buy" style="padding:14px;border-radius:999px;background:var(--accent,#171717);color:white;font-weight:800">Acheter des crédits</button><p data-offline-note style="font-size:12px;opacity:.7">Les crédits Offline ne sont pas encore activés.</p><p id="llink-credit-message" role="status" style="font-size:13px"></p></div></div></section>';
+                overlay.innerHTML = '<section style="width:min(100%,480px);max-height:92dvh;overflow:auto;background:var(--panel-bg,#fff);color:var(--text-primary,#171717);border:1px solid var(--panel-border,#ddd);border-radius:24px;padding:22px;box-shadow:0 24px 80px #0005"><header style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><h2 style="font-size:22px;font-weight:800">Mon portefeuille Llink</h2><p style="opacity:.7;font-size:13px">Achète des crédits à ton rythme, sans abonnement.</p></div><button id="llink-credit-close" style="font-size:24px;padding:4px 10px">×</button></header><div id="llink-credit-wallet-body" style="margin-top:16px"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><div style="padding:12px;border-radius:14px;background:var(--surface-light,#f3f3f3)"><small>Online</small><strong data-balance="online" style="display:block;font-size:22px">—</strong></div><div style="padding:12px;border-radius:14px;background:var(--surface-light,#f3f3f3)"><small>Gratuits / jour</small><strong data-balance="free" style="display:block;font-size:22px">—</strong></div><div style="padding:12px;border-radius:14px;background:var(--surface-light,#f3f3f3)"><small>Offline</small><strong data-balance="offline" style="display:block;font-size:22px">—</strong></div></div><p data-credit-rate style="font-size:13px;margin:12px 0;font-weight:700">1 crédit = 0,01 USD</p><div style="display:grid;gap:10px"><label>Nombre de crédits<input id="llink-credit-amount" type="number" min="1" max="500000" step="1" value="100" style="width:100%;padding:12px;border:1px solid #aaa;border-radius:12px;background:transparent;color:inherit"></label><small>Limites : <span data-credit-min>1</span> à <span data-credit-max>500000</span> crédits. Le montant exact est calculé par Think.</small><p id="llink-credit-total" role="status" aria-live="polite" style="font-size:16px;font-weight:800;padding:12px;border-radius:12px;background:var(--surface-light,#f3f3f3)">Montant total : —</p><label>Moyen de paiement<select id="llink-credit-method" style="width:100%;padding:12px;border:1px solid #aaa;border-radius:12px;background:transparent;color:inherit"><option value="AIRTEL_CD">Airtel Money</option><option value="OM_CD">Orange Money</option><option value="MPESA_CD">M-Pesa</option><option value="AFRICELL_CD">Africell Money</option></select></label><label>Numéro Mobile Money enregistré<select id="llink-credit-account" style="width:100%;padding:12px;border:1px solid #aaa;border-radius:12px;background:transparent;color:inherit"><option value="">Choisir au paiement</option></select></label><button id="llink-credit-buy" style="padding:14px;border-radius:999px;background:var(--accent,#171717);color:white;font-weight:800">Acheter des crédits</button><p data-offline-note style="font-size:12px;opacity:.7">Les crédits Offline ne sont pas encore activés.</p><p id="llink-credit-message" role="status" style="font-size:13px"></p></div></div></section>';
                 document.body.appendChild(overlay);
                 document.getElementById("llink-credit-close").onclick = () => overlay.remove();
                 overlay.addEventListener("click", e => { if (e.target === overlay) overlay.remove(); });
@@ -1214,7 +1255,9 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
                     const credits = Number(document.getElementById("llink-credit-amount").value);
                     const method = document.getElementById("llink-credit-method").value;
                     const account = document.getElementById("llink-credit-account").value;
-                    if (!Number.isInteger(credits) || credits < 1) { message.textContent = "Indique un nombre entier de crédits valide."; return; }
+                    const total = document.getElementById("llink-credit-total");
+                    if (!Number.isInteger(credits) || credits < Number(document.getElementById("llink-credit-amount").min) || credits > Number(document.getElementById("llink-credit-amount").max)) { message.textContent = "Indique un nombre de crédits compris dans les limites affichées."; return; }
+                    if (!total || total.dataset.credits !== String(credits) || !total.dataset.amount) { message.textContent = "Le montant total doit être calculé avant le paiement."; await window.refreshCreditQuote(); return; }
                     button.disabled = true; message.textContent = "Préparation du paiement…";
                     try {
                         const checkoutId = (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : "credit" + Date.now() + Math.random().toString(36).slice(2)).slice(0, 48);
@@ -1235,6 +1278,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
             const message = document.getElementById("llink-credit-message");
             try {
                 const result = await window.refreshCreditWallet();
+                await window.refreshCreditQuote();
                 const optionsResponse = await fetch(SERVER_URL + "/api/credits/payment-options", {headers:await llinkAuthHeaders(true),cache:"no-store"});
                 const options = await optionsResponse.json().catch(()=>({}));
                 if (!optionsResponse.ok) throw new Error(options.detail || "Numéros Mobile Money indisponibles.");
