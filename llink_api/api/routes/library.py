@@ -31,6 +31,11 @@ class LibraryFolderCreate(BaseModel):
     name: str = Field(min_length=1, max_length=80)
 
 
+class LibraryFolderConversation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sync_id: str = Field(min_length=1, max_length=120)
+
+
 def _user_ref(db: Any, uid: str):
     if db is None:
         raise HTTPException(status_code=503, detail="La bibliothèque cloud est temporairement indisponible.")
@@ -101,6 +106,7 @@ async def get_library(
                 "id": item.id,
                 "name": str(data.get("name") or "")[:80],
                 "created_at": int(data.get("created_at") or 0),
+                "conversation_ids": [str(item) for item in (data.get("conversation_ids") or [])[:300]],
             })
         folder_items.sort(key=lambda item: item["created_at"], reverse=True)
         return {
@@ -158,13 +164,76 @@ async def create_library_folder(
         if len(snapshots) >= MAX_FOLDERS_PER_USER:
             raise HTTPException(status_code=409, detail=f"Tu as atteint la limite de {MAX_FOLDERS_PER_USER} dossiers.")
         folder_id = uuid4().hex
-        data = {"name": name, "name_lower": name.casefold(), "created_at": int(time.time())}
+        data = {"name": name, "name_lower": name.casefold(), "created_at": int(time.time()), "conversation_ids": []}
         await asyncio.to_thread(lambda: collection.document(folder_id).create(data))
         return {"folder": {"id": folder_id, "name": name, "created_at": data["created_at"]}}
     except HTTPException:
         raise
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Impossible d'enregistrer ce dossier.") from exc
+
+
+@router.post("/api/library/folders/{folder_id}/conversations")
+async def add_conversation_to_folder(
+    folder_id: str,
+    payload: LibraryFolderConversation,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    normalized_folder = (folder_id or "").strip().lower()
+    sync_id = payload.sync_id.strip()
+    if not _SAFE_FOLDER_ID.fullmatch(normalized_folder) or not _SAFE_SYNC_ID.fullmatch(sync_id):
+        raise HTTPException(status_code=422, detail="Identifiant de dossier ou de conversation invalide.")
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="library_write")
+    user_ref = _user_ref(db, str(user.get("uid") or ""))
+    folder_ref = user_ref.collection("library_folders").document(normalized_folder)
+    chat_ref = user_ref.collection("chats").document(sync_id)
+    try:
+        folder_snapshot, chat_snapshot = await asyncio.gather(
+            asyncio.to_thread(folder_ref.get), asyncio.to_thread(chat_ref.get)
+        )
+        if not folder_snapshot.exists:
+            raise HTTPException(status_code=404, detail="Dossier introuvable.")
+        if not chat_snapshot.exists:
+            raise HTTPException(status_code=404, detail="Cette conversation n'est pas encore synchronisée.")
+        data = folder_snapshot.to_dict() or {}
+        ids = [str(item) for item in (data.get("conversation_ids") or []) if str(item) != sync_id]
+        ids.append(sync_id)
+        await asyncio.to_thread(lambda: folder_ref.update({"conversation_ids": ids, "updated_at": int(time.time())}))
+        return {"folder_id": normalized_folder, "sync_id": sync_id, "conversation_ids": ids}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Impossible d'ajouter cette conversation au dossier.") from exc
+
+
+@router.delete("/api/library/folders/{folder_id}/conversations/{sync_id}")
+async def remove_conversation_from_folder(
+    folder_id: str,
+    sync_id: str,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    normalized_folder = (folder_id or "").strip().lower()
+    normalized_sync = (sync_id or "").strip()
+    if not _SAFE_FOLDER_ID.fullmatch(normalized_folder) or not _SAFE_SYNC_ID.fullmatch(normalized_sync):
+        raise HTTPException(status_code=422, detail="Identifiant de dossier ou de conversation invalide.")
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="library_write")
+    reference = _user_ref(db, str(user.get("uid") or "")).collection("library_folders").document(normalized_folder)
+    try:
+        snapshot = await asyncio.to_thread(reference.get)
+        if not snapshot.exists:
+            raise HTTPException(status_code=404, detail="Dossier introuvable.")
+        data = snapshot.to_dict() or {}
+        ids = [str(item) for item in (data.get("conversation_ids") or []) if str(item) != normalized_sync]
+        await asyncio.to_thread(lambda: reference.update({"conversation_ids": ids, "updated_at": int(time.time())}))
+        return {"folder_id": normalized_folder, "conversation_ids": ids}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Impossible de retirer cette conversation du dossier.") from exc
 
 
 @router.delete("/api/library/folders/{folder_id}")
