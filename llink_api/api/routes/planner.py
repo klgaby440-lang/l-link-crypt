@@ -23,6 +23,7 @@ MAX_TASKS_PER_USER = 300
 class PlannerTaskCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     title: str = Field(min_length=1, max_length=200)
     date: str = Field(default="À planifier", max_length=64)
     done: bool = False
@@ -89,7 +90,7 @@ async def create_task(
         if count >= MAX_TASKS_PER_USER:
             raise HTTPException(status_code=409, detail=f"Tu as atteint la limite de {MAX_TASKS_PER_USER} tâches.")
         now = int(time.time())
-        task_id = uuid4().hex
+        task_id = payload.id or uuid4().hex
         data = {
             "title": payload.title.strip(),
             "date": payload.date.strip() or "À planifier",
