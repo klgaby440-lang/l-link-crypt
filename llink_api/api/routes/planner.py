@@ -86,11 +86,18 @@ async def create_task(
     await enforce_endpoint_quota(request=request, user=user, db=db, scope="planner_write")
     collection = _collection(db, str(user.get("uid") or ""))
     try:
+        task_id = payload.id or uuid4().hex
+        reference = collection.document(task_id)
+        existing = await asyncio.to_thread(reference.get)
+        if existing.exists:
+            stored = _task_data(existing)
+            if stored["title"] == payload.title.strip() and stored["date"] == (payload.date.strip() or "À planifier") and stored["done"] == bool(payload.done):
+                return {"task": stored, "storage": "cloud"}
+            raise HTTPException(status_code=409, detail="Cet identifiant de tâche existe déjà.")
         count = await asyncio.to_thread(lambda: sum(1 for _ in collection.stream()))
         if count >= MAX_TASKS_PER_USER:
             raise HTTPException(status_code=409, detail=f"Tu as atteint la limite de {MAX_TASKS_PER_USER} tâches.")
         now = int(time.time())
-        task_id = payload.id or uuid4().hex
         data = {
             "title": payload.title.strip(),
             "date": payload.date.strip() or "À planifier",
@@ -98,7 +105,7 @@ async def create_task(
             "created_at": now,
             "updated_at": now,
         }
-        await asyncio.to_thread(lambda: collection.document(task_id).create(data))
+        await asyncio.to_thread(lambda: reference.create(data))
         return {"task": {"id": task_id, **data}, "storage": "cloud"}
     except HTTPException:
         raise
