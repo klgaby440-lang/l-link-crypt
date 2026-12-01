@@ -222,6 +222,35 @@ def test_workspace_tools_are_native_and_are_only_advertised_to_authenticated_use
     assert not (expected & anonymous)
 
 
+
+def test_planner_tools_are_advertised_only_to_authenticated_work_users(monkeypatch):
+    from types import SimpleNamespace
+
+    expected = {
+        "planner_list_tasks", "planner_create_task",
+        "planner_update_task", "planner_delete_task",
+    }
+    names = {item["function"]["name"] for item in work_agent.TOOLS}
+    assert expected.issubset(names)
+    monkeypatch.setattr(
+        work_agent,
+        "get_settings",
+        lambda: SimpleNamespace(gemini_api_key="", zai_api_key=""),
+    )
+    monkeypatch.delenv("E2B_API_KEY", raising=False)
+    authenticated = {
+        item["function"]["name"]
+        for item in work_agent._available_tool_definitions({"uid": "planner-user"})
+    }
+    anonymous = {
+        item["function"]["name"]
+        for item in work_agent._available_tool_definitions({"uid": "anonymous"})
+    }
+    assert expected.issubset(authenticated)
+    assert not (expected & anonymous)
+
+
+
 def test_image_generation_is_advertised_to_authenticated_users_without_subscription_gate(monkeypatch):
     from types import SimpleNamespace
 
