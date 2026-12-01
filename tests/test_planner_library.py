@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from llink_api.api.routes.library import LibraryFolderCreate, LibraryFolderConversation
 from llink_api.api.routes.planner import PlannerTaskCreate, PlannerTaskUpdate
+from llink_api.services.security_limits import get_quota_policy
 
 
 def test_planner_and_library_routes_require_authenticated_account(client):
@@ -40,3 +41,10 @@ def test_library_folder_schemas_validate_names_and_chat_ids():
         LibraryFolderCreate(name="")
     with pytest.raises(ValidationError):
         LibraryFolderConversation(sync_id="../private")
+
+
+def test_planner_and_library_have_explicit_authenticated_quotas():
+    assert get_quota_policy("planner_read", True).per_minute == 30
+    assert get_quota_policy("planner_write", True).per_minute == 15
+    assert get_quota_policy("library_read", True).per_minute == 30
+    assert get_quota_policy("library_write", True).per_minute == 15
