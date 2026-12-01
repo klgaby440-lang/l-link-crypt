@@ -61,6 +61,10 @@ DEFAULT_POLICIES: dict[tuple[str, bool], QuotaPolicy] = {
     ("work_delete", True): QuotaPolicy(10, 50),
     ("work_tool_read", True): QuotaPolicy(10, 100),
     ("work_tool_run", True): QuotaPolicy(4, 25),
+    ("planner_read", True): QuotaPolicy(30, 300),
+    ("planner_write", True): QuotaPolicy(15, 200),
+    ("library_read", True): QuotaPolicy(30, 300),
+    ("library_write", True): QuotaPolicy(15, 200),
 }
 
 _memory_lock = threading.Lock()

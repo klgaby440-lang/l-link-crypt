@@ -3,7 +3,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from llink_api.api.routes import agent, attachment, chat, crypt_console, data, health, history, live, media, usage, users, work, work_tools
+from llink_api.api.routes import agent, attachment, chat, crypt_console, data, health, history, library, live, media, planner, usage, users, work, work_tools
 from llink_api.config import get_settings
 from llink_api.middleware import RequestBodyLimitMiddleware
 
@@ -40,6 +40,8 @@ def create_app() -> FastAPI:
     application.include_router(attachment.router)
     application.include_router(live.router)
     application.include_router(history.router)
+    application.include_router(planner.router)
+    application.include_router(library.router)
     application.include_router(data.router)
     application.include_router(usage.router)
     application.include_router(work.router)
