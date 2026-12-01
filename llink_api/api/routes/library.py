@@ -28,6 +28,7 @@ class FavoriteUpdate(BaseModel):
 
 class LibraryFolderCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     name: str = Field(min_length=1, max_length=80)
 
 
@@ -163,10 +164,17 @@ async def create_library_folder(
         snapshots = await asyncio.to_thread(lambda: list(collection.stream()))
         if len(snapshots) >= MAX_FOLDERS_PER_USER:
             raise HTTPException(status_code=409, detail=f"Tu as atteint la limite de {MAX_FOLDERS_PER_USER} dossiers.")
-        folder_id = uuid4().hex
+        folder_id = payload.id or uuid4().hex
+        reference = collection.document(folder_id)
+        existing = await asyncio.to_thread(reference.get)
+        if existing.exists:
+            stored = existing.to_dict() or {}
+            if str(stored.get("name") or "") == name:
+                return {"folder": {"id": folder_id, "name": name, "created_at": int(stored.get("created_at") or 0), "conversation_ids": stored.get("conversation_ids") or []}}
+            raise HTTPException(status_code=409, detail="Cet identifiant de dossier existe déjà.")
         data = {"name": name, "name_lower": name.casefold(), "created_at": int(time.time()), "conversation_ids": []}
-        await asyncio.to_thread(lambda: collection.document(folder_id).create(data))
-        return {"folder": {"id": folder_id, "name": name, "created_at": data["created_at"]}}
+        await asyncio.to_thread(lambda: reference.create(data))
+        return {"folder": {"id": folder_id, "name": name, "created_at": data["created_at"], "conversation_ids": []}}
     except HTTPException:
         raise
     except Exception as exc:
