@@ -110,7 +110,7 @@ async def get_library(
             })
         folder_items.sort(key=lambda item: item["created_at"], reverse=True)
         return {
-            "recent_chats": summaries[:30],
+            "recent_chats": summaries[:300],
             "favorite_chats": favorites,
             "folders": folder_items,
             "images": _image_attachments(chats),
