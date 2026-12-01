@@ -1885,7 +1885,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
         }
 
 
-        let libraryActiveTab='Suggérés',librarySearchQuery='',libraryCache={recent_chats:[],favorite_chats:[],folders:[],images:[]},plannerLoadError='',libraryLoadError='';
+        let libraryActiveTab='Suggérés',libraryActiveFolderId='',librarySearchQuery='',libraryCache={recent_chats:[],favorite_chats:[],folders:[],images:[]},plannerLoadError='',libraryLoadError='';
         function hubOwnerUid(){return String(window.auth?.currentUser?.uid||'local');}
         function hubCloudReady(){return Boolean(window.auth?.currentUser&&navigator.onLine);}
         function hubRandomId(){return window.crypto?.randomUUID?window.crypto.randomUUID().replace(/-/g,''):(''+Date.now().toString(16)+Math.random().toString(16).slice(2)).slice(0,32);}
@@ -1941,11 +1941,30 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
             await loadPlannerTasks();
         }
 
+        async function syncLibraryConversationToCloud(chat){
+            if(!hubCloudReady())throw new Error('Connexion Internet requise pour synchroniser cette conversation.');
+            if(localStorage.getItem('llink_sync')==='0')throw new Error('La synchronisation de l’historique est désactivée dans les paramètres.');
+            if(!chat.syncId)chat.syncId=String(chat.id);
+            const messages=await db.msgs.where('chatId').equals(chat.id).toArray();messages.sort((a,b)=>(Number(a.id)||0)-(Number(b.id)||0));
+            const payload={...chat,messages:messages.map(m=>({id:m.id,role:m.role,text:m.text,attachments:m.attachments||[]}))};delete payload.ownerUid;delete payload.pendingFavoriteSync;
+            const response=await fetch(SERVER_URL+'/api/history/sync',{method:'POST',headers:await llinkAuthHeaders(true),body:JSON.stringify(payload),cache:'no-store'});
+            if(!response.ok)throw new Error('Enregistrement de la conversation impossible (HTTP '+response.status+').');
+            await db.chats.update(chat.id,{syncId:chat.syncId,ownerUid:hubOwnerUid()});return chat.syncId;
+        }
         async function flushLibraryFolders(uid){
             if(!uid||uid==='local'||!navigator.onLine)return;
             for(const f of await db.libraryFolders.where('ownerUid').equals(uid).toArray())try{
-                if(f.pendingDelete){if(f.cloudId)await hubApi('/api/library/folders/'+encodeURIComponent(f.cloudId),{method:'DELETE'});await db.libraryFolders.delete(f.id);}
-                else if(f.pendingSync){const d=await hubApi('/api/library/folders',{method:'POST',body:JSON.stringify({name:f.name})});await db.libraryFolders.delete(f.id);await db.libraryFolders.put({...d.folder,ownerUid:uid,cloudId:d.folder.id,pendingSync:false});}
+                if(f.pendingDelete){if(f.cloudId)await hubApi('/api/library/folders/'+encodeURIComponent(f.cloudId),{method:'DELETE'});await db.libraryFolders.delete(f.id);continue;}
+                if(f.pendingSync){
+                    const d=await hubApi('/api/library/folders',{method:'POST',body:JSON.stringify({name:f.name})});
+                    const cloudId=d.folder.id;f={...f,...d.folder,ownerUid:uid,cloudId,pendingSync:false};
+                }
+                if(f.cloudId){
+                    for(const syncId of f.conversation_ids||[])await hubApi('/api/library/folders/'+encodeURIComponent(f.cloudId)+'/conversations',{method:'POST',body:JSON.stringify({sync_id:syncId})});
+                    for(const syncId of f.removedConversationIds||[])await hubApi('/api/library/folders/'+encodeURIComponent(f.cloudId)+'/conversations/'+encodeURIComponent(syncId),{method:'DELETE'});
+                    f.pendingMembershipSync=false;f.removedConversationIds=[];
+                }
+                await db.libraryFolders.put(f);
             }catch(e){console.warn('Synchronisation dossier reportée :',e.message);}
         }
         async function flushLibraryFavorites(uid){
@@ -1965,23 +1984,32 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
             for(const c of [...(remote.recent_chats||[]),...(remote.favorite_chats||[])])if(c.syncId)map.set(String(c.syncId),{...c,favorite:!!c.favorite});
             for(const c of localChats){const id=String(c.syncId||c.id),old=map.get(id)||{};map.set(id,{...old,syncId:id,title:c.title||old.title||'Discussion Llink',mode:c.mode||old.mode||'chat',time:c.time||old.time||0,favorite:!!c.favorite||!!old.favorite,localId:c.id});}
             const folders=remote.folders||[],locals=uid==='local'?await db.libraryFolders.toArray():await db.libraryFolders.where('ownerUid').equals(uid).toArray(),fm=new Map();
-            folders.forEach(x=>fm.set(String(x.id),{...x,cloudId:x.id}));locals.filter(x=>!x.pendingDelete).forEach(x=>fm.set(String(x.cloudId||x.id),x));
+            folders.forEach(x=>fm.set(String(x.id),{...x,cloudId:x.id}));locals.filter(x=>!x.pendingDelete).forEach(x=>fm.set(String(x.cloudId||x.id),{...fm.get(String(x.cloudId||x.id)),...x,conversation_ids:x.conversation_ids||fm.get(String(x.cloudId||x.id))?.conversation_ids||[]}));
             const assets=uid==='local'?await db.libraryAssets.toArray():await db.libraryAssets.where('ownerUid').equals(uid).toArray();
             libraryCache={recent_chats:Array.from(map.values()).sort((a,b)=>(Number(b.time)||0)-(Number(a.time)||0)),favorite_chats:Array.from(map.values()).filter(x=>x.favorite),folders:Array.from(fm.values()),images:[...assets.map(x=>({...x,localAsset:true,assetId:x.id})),...(remote.images||[])]};
             renderLibraryItems();
         }
-        function conversationLibraryEntry(c){
+        function conversationLibraryEntry(c,folderId=''){
             const id=encodeURIComponent(String(c.syncId||'')),title=escapeHubText(c.title||'Discussion Llink'),when=c.time?new Date(Number(c.time)).toLocaleDateString('fr-FR'):'';
-            return '<div class="library-entry"><button class="library-tile" onclick="openLibraryConversation(decodeURIComponent(\''+id+'\'))"><i data-lucide="messages-square"></i><strong>'+title+'</strong><small>'+escapeHubText(String(c.mode||'chat').toUpperCase())+(when?' · '+when:'')+'</small><small>Ouvrir la conversation</small></button><button class="library-star" onclick="toggleLibraryFavorite(decodeURIComponent(\''+id+'\'))" aria-label="Favori"><i data-lucide="star"></i></button></div>';
+            const secondary=folderId
+                ?'<button class="library-star library-folder-remove" onclick="removeConversationFromFolder(\''+escapeHubText(folderId)+'\',decodeURIComponent(\''+id+'\'))" aria-label="Retirer du dossier"><i data-lucide="folder-minus"></i></button>'
+                :'<button class="library-star library-folder-add" onclick="moveLibraryConversationToFolder(decodeURIComponent(\''+id+'\'))" aria-label="Ajouter à un dossier"><i data-lucide="folder-plus"></i></button>';
+            return '<div class="library-entry"><button class="library-tile" onclick="openLibraryConversation(decodeURIComponent(\''+id+'\'))"><i data-lucide="messages-square"></i><strong>'+title+'</strong><small>'+escapeHubText(String(c.mode||'chat').toUpperCase())+(when?' · '+when:'')+'</small><small>Ouvrir la conversation</small></button>'+secondary+'<button class="library-star" onclick="toggleLibraryFavorite(decodeURIComponent(\''+id+'\'))" aria-label="Favori"><i data-lucide="star"></i></button></div>';
         }
         function renderLibraryItems(){
             const root=document.getElementById('library-items');if(!root)return;const q=librarySearchQuery.trim().toLocaleLowerCase('fr');let html='';
-            if(libraryActiveTab==='Suggérés'||libraryActiveTab==='Favoris'){
+            if(libraryActiveFolderId){
+                const folder=libraryCache.folders.find(x=>String(x.id)===String(libraryActiveFolderId));
+                const ids=folder?(folder.conversation_ids||folder.conversationIds||[]):[];
+                const entries=ids.map(id=>libraryCache.recent_chats.find(c=>String(c.syncId)===String(id))).filter(Boolean).filter(c=>!q||String(c.title||'').toLocaleLowerCase('fr').includes(q));
+                html='<button class="hub-chip" onclick="closeLibraryFolder()">← Tous les dossiers</button><div class="hub-section-label">'+escapeHubText(folder?.name||'Dossier')+'</div>';
+                html+=entries.map(c=>conversationLibraryEntry(c,String(libraryActiveFolderId))).join('')||'<div class="task-empty"><i data-lucide="folder-open"></i><div style="font-weight:700">Dossier vide</div><div>Ajoute des conversations avec l’icône de dossier depuis « Suggérés ».</div></div>';
+            }else if(libraryActiveTab==='Suggérés'||libraryActiveTab==='Favoris'){
                 const a=(libraryActiveTab==='Favoris'?libraryCache.favorite_chats:libraryCache.recent_chats).filter(x=>!q||String(x.title||'').toLocaleLowerCase('fr').includes(q));
                 html=a.map(conversationLibraryEntry).join('')||'<div class="task-empty"><i data-lucide="messages-square"></i><div style="font-weight:700">Aucune conversation</div><div>'+(libraryActiveTab==='Favoris'?'Ajoute une conversation avec l’étoile pour la retrouver ici.':'Les conversations enregistrées apparaîtront ici.')+'</div></div>';
             }else if(libraryActiveTab==='Dossiers'){
                 const a=libraryCache.folders.filter(x=>!q||String(x.name||'').toLocaleLowerCase('fr').includes(q));
-                html=a.map(x=>'<div class="library-entry"><button class="library-tile" onclick="openLibraryFolder(\''+escapeHubText(x.id)+'\')"><i data-lucide="folder"></i><strong>'+escapeHubText(x.name)+'</strong><small>Dossier personnel</small></button><button class="library-star" onclick="deleteLibraryFolder(\''+escapeHubText(x.id)+'\')" aria-label="Supprimer"><i data-lucide="trash-2"></i></button></div>').join('')||'<div class="task-empty"><i data-lucide="folder"></i><div style="font-weight:700">Aucun dossier</div><div>Crée un dossier pour commencer à organiser ta bibliothèque.</div></div>';
+                html=a.map(x=>'<div class="library-entry"><button class="library-tile" onclick="openLibraryFolder(\''+escapeHubText(x.id)+'\')"><i data-lucide="folder"></i><strong>'+escapeHubText(x.name)+'</strong><small>'+(x.conversation_ids||[]).length+' conversation(s)</small></button><button class="library-star" onclick="deleteLibraryFolder(\''+escapeHubText(x.id)+'\')" aria-label="Supprimer"><i data-lucide="trash-2"></i></button></div>').join('')||'<div class="task-empty"><i data-lucide="folder"></i><div style="font-weight:700">Aucun dossier</div><div>Crée un dossier pour organiser tes conversations.</div></div>';
             }else{
                 const a=libraryCache.images.filter(x=>!q||String(x.name||'').toLocaleLowerCase('fr').includes(q));
                 html=a.map(x=>x.localAsset?'<div class="library-entry"><button class="library-tile" onclick="previewLibraryAsset(\''+escapeHubText(x.assetId)+'\')"><i data-lucide="image"></i><strong>'+escapeHubText(x.name)+'</strong><small>Enregistrée sur cet appareil</small></button><button class="library-star" onclick="deleteLibraryAsset(\''+escapeHubText(x.assetId)+'\')" aria-label="Supprimer"><i data-lucide="trash-2"></i></button></div>':'<button class="library-tile" onclick="openLibraryConversation(decodeURIComponent(\''+encodeURIComponent(String(x.syncId||''))+'\'))"><i data-lucide="image"></i><strong>'+escapeHubText(x.name)+'</strong><small>Dans « '+escapeHubText(x.conversation_title||'Discussion')+' » · Ouvrir la discussion</small></button>').join('')||'<div class="task-empty"><i data-lucide="images"></i><div style="font-weight:700">Aucune image enregistrée</div><div>Importe une image ou retrouve celles de tes discussions.</div></div>';
@@ -1991,9 +2019,34 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
         function setLibraryTab(btn){libraryActiveTab=btn.dataset.libraryTab;document.querySelectorAll('[data-library-tab]').forEach(b=>b.classList.toggle('active',b===btn));renderLibraryItems();}
         function filterLibrary(q){librarySearchQuery=q||'';renderLibraryItems();}
         function openLibraryCollection(name){const tab={'Discussions récentes':'Suggérés','Éléments enregistrés':'Favoris','Favoris':'Favoris','Discussions épinglées':'Favoris','Images partagées':'Images'}[name]||name;if(name==='Créer un dossier'){createLibraryFolder();return;}if(name==='Importer une image'){document.getElementById('library-import-input')?.click();return;}if(name==='Mes projets'){if(typeof selectAppMode==='function')selectAppMode('work');return;}const b=document.querySelector('[data-library-tab="'+tab+'"]');if(b)setLibraryTab(b);}
-        async function createLibraryFolder(){const name=prompt('Nom du dossier');if(!name||!name.trim())return;const uid=hubOwnerUid();let f={id:hubRandomId(),ownerUid:uid,name:name.trim(),created_at:Date.now(),pendingSync:false};if(hubCloudReady()){try{const d=await hubApi('/api/library/folders',{method:'POST',body:JSON.stringify({name:f.name})});f={...d.folder,ownerUid:uid,cloudId:d.folder.id};}catch(e){alert('Dossier non enregistré : '+e.message);return;}}else if(uid!=='local')f.pendingSync=true;await db.libraryFolders.put(f);await loadLibraryData();}
+        async function createLibraryFolder(){const name=prompt('Nom du dossier');if(!name||!name.trim())return;const uid=hubOwnerUid();let f={id:hubRandomId(),ownerUid:uid,name:name.trim(),created_at:Date.now(),conversation_ids:[],pendingSync:false};if(hubCloudReady()){try{const d=await hubApi('/api/library/folders',{method:'POST',body:JSON.stringify({name:f.name})});f={...d.folder,ownerUid:uid,cloudId:d.folder.id};}catch(e){alert('Dossier non enregistré : '+e.message);return;}}else if(uid!=='local')f.pendingSync=true;await db.libraryFolders.put(f);await loadLibraryData();}
         async function deleteLibraryFolder(id){const f=await db.libraryFolders.get(String(id))||libraryCache.folders.find(x=>String(x.id)===String(id));if(!f||!confirm('Supprimer le dossier « '+f.name+' » ?'))return;if(hubCloudReady()&&f.cloudId){try{await hubApi('/api/library/folders/'+encodeURIComponent(f.cloudId),{method:'DELETE'});await db.libraryFolders.delete(f.id);}catch(e){alert('Suppression impossible : '+e.message);return;}}else if(f.pendingSync||!f.cloudId)await db.libraryFolders.delete(f.id);else{f.pendingDelete=true;await db.libraryFolders.put(f);}await loadLibraryData();}
-        function openLibraryFolder(id){const f=libraryCache.folders.find(x=>String(x.id)===String(id));if(f)alert('Dossier « '+f.name+' » enregistré dans ta bibliothèque.');}
+        function openLibraryFolder(id){libraryActiveFolderId=String(id);renderLibraryItems();}
+        function closeLibraryFolder(){libraryActiveFolderId='';renderLibraryItems();}
+        async function moveLibraryConversationToFolder(syncId){
+            const folders=libraryCache.folders;if(!folders.length){alert('Crée d’abord un dossier dans l’onglet Dossiers.');return;}
+            const choices=folders.map((f,i)=>(i+1)+'. '+f.name).join('\n'),choice=Number(prompt('Dans quel dossier ajouter cette conversation ?\n'+choices,'1'));
+            if(!Number.isInteger(choice)||choice<1||choice>folders.length)return;const f={...folders[choice-1]},id=String(syncId);
+            if(!(f.conversation_ids||[]).includes(id))f.conversation_ids=[...(f.conversation_ids||[]),id];
+            let local=await db.libraryFolders.get(String(f.id));if(!local)local={...f,id:String(f.id),cloudId:f.cloudId||String(f.id),ownerUid:hubOwnerUid()};
+            local.conversation_ids=f.conversation_ids;local.pendingMembershipSync=true;
+            if(hubCloudReady()){
+                try{const c=await db.chats.where('syncId').equals(id).first();if(!c)throw new Error('Conversation non disponible sur cet appareil.');await syncLibraryConversationToCloud(c);await hubApi('/api/library/folders/'+encodeURIComponent(local.cloudId)+'/conversations',{method:'POST',body:JSON.stringify({sync_id:id})});local.pendingMembershipSync=false;}
+                catch(e){alert('Impossible d’ajouter la conversation : '+e.message);return;}
+            }
+            await db.libraryFolders.put(local);await loadLibraryData();
+        }
+        async function removeConversationFromFolder(folderId,syncId){
+            const f=libraryCache.folders.find(x=>String(x.id)===String(folderId));if(!f)return;
+            if(hubCloudReady()){
+                try{await hubApi('/api/library/folders/'+encodeURIComponent(f.cloudId||f.id)+'/conversations/'+encodeURIComponent(syncId),{method:'DELETE'});}
+                catch(e){alert('Impossible de retirer la conversation : '+e.message);return;}
+            }
+            let local=await db.libraryFolders.get(String(f.id));if(!local)local={...f,id:String(f.id),cloudId:f.cloudId||String(f.id),ownerUid:hubOwnerUid()};
+            local.conversation_ids=(local.conversation_ids||[]).filter(x=>String(x)!==String(syncId));
+            local.removedConversationIds=[...(local.removedConversationIds||[]),String(syncId)];local.pendingMembershipSync=!hubCloudReady();
+            await db.libraryFolders.put(local);await loadLibraryData();if(libraryActiveFolderId)renderLibraryItems();
+        }
         async function toggleLibraryFavorite(id){let c=await db.chats.where('syncId').equals(String(id)).first();if(!c){await window.restoreHistory?.();c=await db.chats.where('syncId').equals(String(id)).first();}if(c)await window.toggleChatFavorite(c.id);else alert('Conversation introuvable. Restaure ton historique puis réessaie.');}
         async function openLibraryConversation(id){let c=await db.chats.where('syncId').equals(String(id)).first();if(!c){await window.restoreHistory?.();c=await db.chats.where('syncId').equals(String(id)).first();}if(!c){alert('Conversation introuvable sur cet appareil. Connecte-toi pour restaurer ton historique.');return;}await window.switchChat(c.id);closeHub('library-hub');}
         async function previewLibraryAsset(id){const a=await db.libraryAssets.get(String(id));if(!a||!(a.blob instanceof Blob))return;const url=URL.createObjectURL(a.blob),o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:10100;background:#000d;display:flex;align-items:center;justify-content:center;padding:20px';o.innerHTML='<div style="max-width:92vw;max-height:90vh;display:flex;flex-direction:column;gap:10px;color:white"><button type="button" style="align-self:flex-end;padding:8px">Fermer</button><img src="'+url+'" alt="'+escapeHubText(a.name)+'" style="max-width:100%;max-height:78vh;object-fit:contain"><small>'+escapeHubText(a.name)+'</small></div>';const close=()=>{URL.revokeObjectURL(url);o.remove();};o.querySelector('button').onclick=close;o.addEventListener('click',e=>{if(e.target===o)close();});document.body.appendChild(o);}
