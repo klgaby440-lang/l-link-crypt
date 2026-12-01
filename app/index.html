@@ -1961,7 +1961,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
                     const cloudId=d.folder.id;f={...f,...d.folder,ownerUid:uid,cloudId,pendingSync:false};
                 }
                 if(f.cloudId){
-                    for(const syncId of f.conversation_ids||[])await hubApi('/api/library/folders/'+encodeURIComponent(f.cloudId)+'/conversations',{method:'POST',body:JSON.stringify({sync_id:syncId})});
+                    for(const syncId of f.conversation_ids||[]){const chat=await db.chats.where('syncId').equals(String(syncId)).first();if(chat)await syncLibraryConversationToCloud(chat);await hubApi('/api/library/folders/'+encodeURIComponent(f.cloudId)+'/conversations',{method:'POST',body:JSON.stringify({sync_id:syncId})});}
                     for(const syncId of f.removedConversationIds||[])await hubApi('/api/library/folders/'+encodeURIComponent(f.cloudId)+'/conversations/'+encodeURIComponent(syncId),{method:'DELETE'});
                     f.pendingMembershipSync=false;f.removedConversationIds=[];
                 }
