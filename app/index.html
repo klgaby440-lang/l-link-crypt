@@ -1948,7 +1948,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
             if(localStorage.getItem('llink_sync')==='0')throw new Error('La synchronisation de l’historique est désactivée dans les paramètres.');
             if(!chat.syncId)chat.syncId=String(chat.id);
             const messages=await db.msgs.where('chatId').equals(chat.id).toArray();messages.sort((a,b)=>(Number(a.id)||0)-(Number(b.id)||0));
-            const payload={...chat,messages:messages.map(m=>({id:m.id,role:m.role,text:m.text,attachments:m.attachments||[]}))};delete payload.ownerUid;delete payload.pendingFavoriteSync;
+            const payload={...chat,messages:messages.slice(-200).map(m=>({id:m.id,role:m.role,text:m.text,attachments:m.attachments||[]}))};delete payload.ownerUid;delete payload.pendingFavoriteSync;
             const response=await fetch(SERVER_URL+'/api/history/sync',{method:'POST',headers:await llinkAuthHeaders(true),body:JSON.stringify(payload),cache:'no-store'});
             if(!response.ok)throw new Error('Enregistrement de la conversation impossible (HTTP '+response.status+').');
             await db.chats.update(chat.id,{syncId:chat.syncId,ownerUid:hubOwnerUid()});return chat.syncId;
@@ -1973,7 +1973,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
             if(!uid||uid==='local'||!navigator.onLine||localStorage.getItem('llink_sync')==='0')return;
             for(const c of await db.chats.where('ownerUid').equals(uid).filter(x=>x.pendingFavoriteSync).toArray())try{
                 if(!c.syncId)c.syncId=String(c.id);const msgs=await db.msgs.where('chatId').equals(c.id).toArray();msgs.sort((a,b)=>(Number(a.id)||0)-(Number(b.id)||0));
-                const body={...c,messages:msgs.map(m=>({id:m.id,role:m.role,text:m.text,attachments:m.attachments||[]}))};delete body.ownerUid;delete body.pendingFavoriteSync;
+                const body={...c,messages:msgs.slice(-200).map(m=>({id:m.id,role:m.role,text:m.text,attachments:m.attachments||[]}))};delete body.ownerUid;delete body.pendingFavoriteSync;
                 const r=await fetch(SERVER_URL+'/api/history/sync',{method:'POST',headers:await llinkAuthHeaders(true),body:JSON.stringify(body),cache:'no-store'});if(!r.ok)throw new Error('Synchronisation historique HTTP '+r.status);
                 await hubApi('/api/library/favorites/'+encodeURIComponent(c.syncId),{method:'PUT',body:JSON.stringify({favorite:!!c.favorite})});
                 await db.chats.update(c.id,{syncId:c.syncId,ownerUid:uid,pendingFavoriteSync:false});
