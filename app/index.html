@@ -783,7 +783,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
 .library-entry>.library-tile{width:100%;height:100%;padding-right:48px}
 .library-star{position:absolute;right:8px;top:8px;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border:1px solid var(--llink-panel-border);border-radius:8px;background:var(--llink-panel-control);color:var(--llink-panel-text);z-index:1}
 .library-star i{width:16px;height:16px;margin:0}
-.library-delete{color:#dc5555}
+.library-folder-add,.library-folder-remove{right:46px}.library-delete{color:#dc5555}
 .llink-history-favorite{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;color:#9ca3af;cursor:pointer}
 .llink-history-favorite.is-favorite{color:#d99b21}
 .llink-history-favorite svg{width:16px;height:16px}
@@ -1701,7 +1701,8 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
                 time: Number(remoteChat.time) || Date.now(),
                 mode: String(remoteChat.mode || 'chat'),
                 syncId,
-                favorite: Boolean(remoteChat.favorite),
+                favorite: localChat && localChat.pendingFavoriteSync ? Boolean(localChat.favorite) : Boolean(remoteChat.favorite),
+                pendingFavoriteSync: Boolean(localChat && localChat.pendingFavoriteSync),
                 ownerUid: (window.auth && window.auth.currentUser) ? window.auth.currentUser.uid : null
             };
             let localChatId;
@@ -1888,7 +1889,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
         let libraryActiveTab='Suggérés',libraryActiveFolderId='',librarySearchQuery='',libraryCache={recent_chats:[],favorite_chats:[],folders:[],images:[]},plannerLoadError='',libraryLoadError='';
         function hubOwnerUid(){return String(window.auth?.currentUser?.uid||'local');}
         function hubCloudReady(){return Boolean(window.auth?.currentUser&&navigator.onLine);}
-        function hubRandomId(){return window.crypto?.randomUUID?window.crypto.randomUUID().replace(/-/g,''):(''+Date.now().toString(16)+Math.random().toString(16).slice(2)).slice(0,32);}
+        function hubRandomId(){if(window.crypto?.randomUUID)return window.crypto.randomUUID().replace(/-/g,'');let value='';while(value.length<32)value+=Math.floor(Math.random()*0x100000000).toString(16).padStart(8,'0');return value.slice(0,32);}
         async function hubApi(path,options={}){if(!window.auth?.currentUser)throw new Error('Connecte-toi pour synchroniser ces éléments.');const response=await fetch(SERVER_URL+path,{...options,headers:{...await llinkAuthHeaders(true),...(options.headers||{})},cache:'no-store'});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||('Erreur serveur HTTP '+response.status));return data;}
         function openHub(id){closeRailOnMobile();document.querySelectorAll('.hub-overlay').forEach(el=>el.classList.remove('active'));const el=document.getElementById(id);if(el)el.classList.add('active');document.body.classList.add('hub-modal-open');if(window.lucide)lucide.createIcons();if(id==='planner-hub')loadPlannerTasks();if(id==='library-hub')loadLibraryData();}
         function closeHub(id){const el=document.getElementById(id);if(el)el.classList.remove('active');if(!document.querySelector('.hub-overlay.active'))document.body.classList.remove('hub-modal-open');}
@@ -2031,7 +2032,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
             let local=await db.libraryFolders.get(String(f.id));if(!local)local={...f,id:String(f.id),cloudId:f.cloudId||String(f.id),ownerUid:hubOwnerUid()};
             local.conversation_ids=f.conversation_ids;local.pendingMembershipSync=true;
             if(hubCloudReady()){
-                try{const c=await db.chats.where('syncId').equals(id).first();if(!c)throw new Error('Conversation non disponible sur cet appareil.');await syncLibraryConversationToCloud(c);await hubApi('/api/library/folders/'+encodeURIComponent(local.cloudId)+'/conversations',{method:'POST',body:JSON.stringify({sync_id:id})});local.pendingMembershipSync=false;}
+                try{let c=await db.chats.where('syncId').equals(id).first();if(!c){await window.restoreHistory?.();c=await db.chats.where('syncId').equals(id).first();}if(!c)throw new Error('Conversation non disponible sur cet appareil.');await syncLibraryConversationToCloud(c);await hubApi('/api/library/folders/'+encodeURIComponent(local.cloudId)+'/conversations',{method:'POST',body:JSON.stringify({sync_id:id})});local.pendingMembershipSync=false;}
                 catch(e){alert('Impossible d’ajouter la conversation : '+e.message);return;}
             }
             await db.libraryFolders.put(local);await loadLibraryData();
