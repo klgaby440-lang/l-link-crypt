@@ -34,7 +34,7 @@ class LibraryFolderCreate(BaseModel):
 
 class LibraryFolderConversation(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    sync_id: str = Field(min_length=1, max_length=120)
+    sync_id: str = Field(min_length=1, max_length=120, pattern=r"^[^/\\]{1,120}$")
 
 
 def _user_ref(db: Any, uid: str):
