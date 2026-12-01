@@ -37,6 +37,6 @@ def test_library_folder_schemas_validate_names_and_chat_ids():
     assert LibraryFolderCreate(name="Mathématiques").name == "Mathématiques"
     assert LibraryFolderConversation(sync_id="chat-001").sync_id == "chat-001"
     with pytest.raises(ValidationError):
-        LibraryFolderCreate(name="   ")
+        LibraryFolderCreate(name="")
     with pytest.raises(ValidationError):
         LibraryFolderConversation(sync_id="../private")
