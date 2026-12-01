@@ -1331,6 +1331,18 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
             workFiles: '++id, cloudId, ownerUid, projectId, path, name, updatedAt, pendingSync',
             workFileVersions: '++id, fileId, version, createdAt'
         });
+        // Version 6 : favoris, tâches et éléments de bibliothèque persistants.
+        db.version(6).stores({
+            chats: '++id, title, time, mode, syncId, ownerUid, favorite, pendingFavoriteSync',
+            msgs: '++id, chatId, role, text',
+            deletedChats: '[uid+syncId], uid, syncId, deletedAt',
+            workProjects: '++id, cloudId, ownerUid, name, updatedAt, pendingSync',
+            workFiles: '++id, cloudId, ownerUid, projectId, path, name, updatedAt, pendingSync',
+            workFileVersions: '++id, fileId, version, createdAt',
+            plannerTasks: 'id, ownerUid, updatedAt, pendingSync, pendingUpdate, pendingDelete',
+            libraryFolders: 'id, ownerUid, createdAt, pendingSync, pendingDelete',
+            libraryAssets: 'id, ownerUid, name, type, createdAt'
+        });
         
         const SERVER_URL = "https://llink-usz9.onrender.com";
         // Contrat public pour les scripts séparés, notamment workspace.js.
