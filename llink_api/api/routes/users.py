@@ -32,6 +32,7 @@ from llink_api.services.think_billing import (
     refresh_think_subscription_payment,
     get_think_subscription,
     get_think_credit_catalog,
+    get_think_credit_quote,
     create_think_credit_checkout,
     refresh_think_credit_purchase,
 )
@@ -205,6 +206,17 @@ async def get_llink_credit_catalog(
 ):
     await enforce_endpoint_quota(request=request, user=user, db=get_db(), scope="subscription_status")
     return await asyncio.to_thread(get_think_credit_catalog)
+
+
+@router.get("/api/credits/quote")
+async def get_llink_credit_quote(
+    credits: int,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+):
+    """Calcule le montant CDF exact avec les règles commerciales de Think."""
+    await enforce_endpoint_quota(request=request, user=user, db=get_db(), scope="subscription_status")
+    return await asyncio.to_thread(get_think_credit_quote, credits)
 
 
 @router.get("/api/credits/wallet")
