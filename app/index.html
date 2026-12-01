@@ -778,6 +778,16 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
   }
 }
 </style>
+<style id="llink-library-function-styles">
+.library-entry{position:relative;min-width:0}
+.library-entry>.library-tile{width:100%;height:100%;padding-right:48px}
+.library-star{position:absolute;right:8px;top:8px;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border:1px solid var(--llink-panel-border);border-radius:8px;background:var(--llink-panel-control);color:var(--llink-panel-text);z-index:1}
+.library-star i{width:16px;height:16px;margin:0}
+.library-delete{color:#dc5555}
+.llink-history-favorite{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;color:#9ca3af;cursor:pointer}
+.llink-history-favorite.is-favorite{color:#d99b21}
+.llink-history-favorite svg{width:16px;height:16px}
+</style>
 </head>
 <body class="bg-campagne-light dark:bg-campagne-dark text-gray-900 dark:text-gray-100 h-full flex transition-colors duration-300 font-sans">
 
@@ -900,7 +910,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
       <header class="hub-top"><button class="hub-back" onclick="closeHub('library-hub')" aria-label="Retour"><i data-lucide="arrow-left"></i></button><div class="hub-title">Bibliothèque<div class="hub-subtitle">Tout ce que tu conserves dans Llink</div></div><button class="hub-action" onclick="toggleLibraryMenu()" aria-label="Options"><i data-lucide="ellipsis-vertical"></i></button></header>
       <div class="hub-content"><nav class="hub-tabs" aria-label="Sections bibliothèque"><button class="hub-chip active" data-library-tab="Suggérés" onclick="setLibraryTab(this)">Suggérés</button><button class="hub-chip" data-library-tab="Favoris" onclick="setLibraryTab(this)">Favoris</button><button class="hub-chip" data-library-tab="Dossiers" onclick="setLibraryTab(this)">Dossiers</button><button class="hub-chip" data-library-tab="Images" onclick="setLibraryTab(this)">Images</button></nav>
         <div id="library-items" class="library-grid"><button class="library-tile" onclick="openLibraryCollection('Discussions récentes')"><i data-lucide="messages-square"></i><strong>Discussions récentes</strong><small>Retrouver tes échanges</small></button><button class="library-tile" onclick="openLibraryCollection('Éléments enregistrés')"><i data-lucide="bookmark"></i><strong>Éléments enregistrés</strong><small>Garder l’essentiel</small></button></div>
-      </div><div style="padding:0 20px calc(22px + env(safe-area-inset-bottom));display:flex;gap:12px"><input id="library-search" class="hub-search" placeholder="⌕  Rechercher" oninput="filterLibrary(this.value)"><button class="hub-action" onclick="createLibraryFolder()" aria-label="Créer"><i data-lucide="plus"></i></button></div>
+      </div><div style="padding:0 20px calc(22px + env(safe-area-inset-bottom));display:flex;gap:12px"><input id="library-search" class="hub-search" placeholder="⌕  Rechercher" oninput="filterLibrary(this.value)"><button class="hub-action" onclick="createLibraryFolder()" aria-label="Créer un dossier"><i data-lucide="plus"></i></button><input id="library-import-input" type="file" accept="image/*" multiple hidden onchange="importLibraryImages(this)"></div>
     </section>
     <section id="planner-hub" class="hub-overlay" aria-label="Planifier dans Llink">
       <header class="hub-top"><button class="hub-back" onclick="closeHub('planner-hub')" aria-label="Retour"><i data-lucide="arrow-left"></i></button><div class="hub-title">Planifier<div class="hub-subtitle">Tes tâches, rappels et routines</div></div><button class="hub-action" onclick="showPlannerHelp()" aria-label="Aide"><i data-lucide="circle-help"></i></button></header>
@@ -2166,16 +2176,19 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
         window.loadHistory = async () => {
             if(!window.isLoggedIn) return;
             const h = await db.chats.where('mode').equals(currentMode).reverse().toArray();
-            document.getElementById('history').innerHTML = h.map(c => 
-                `<div class="flex items-center justify-between p-[0.75rem] rounded-xl hover:bg-gray-300 dark:hover:bg-gray-800 cursor-pointer font-bold text-[0.875rem] transition group">
-                    <div class="flex-grow truncate pr-2" onclick="switchChat(${c.id})">${c.title}</div>
-                    <div class="flex items-center gap-[0.75rem] opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
-                        <i data-lucide="edit-2" class="w-[1rem] h-[1rem] text-blue-400 hover:text-blue-600" onclick="openRenameModal(${c.id}, \`${c.title.replace(/`/g, "")}\`, event)"></i>
-                        <i data-lucide="trash-2" class="w-[1rem] h-[1rem] text-red-400 hover:text-red-600" onclick="deleteChat(${c.id}, event)"></i>
-                    </div>
-                </div>`
-            ).join('');
-            lucide.createIcons();
+            const root=document.getElementById('history');if(!root)return;
+            root.innerHTML = h.map(c => {
+                const title=escapeHubText(c.title||'Discussion Llink');
+                const rename=encodeURIComponent(c.title||'Discussion Llink');
+                return '<div class="flex items-center justify-between p-[0.75rem] rounded-xl hover:bg-gray-300 dark:hover:bg-gray-800 cursor-pointer font-bold text-[0.875rem] transition group">'
+                    +'<div class="flex-grow min-w-0 truncate pr-2" onclick="switchChat('+c.id+')">'+title+'</div>'
+                    +'<div class="flex items-center gap-[0.6rem] opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">'
+                    +'<button type="button" class="llink-history-favorite '+(c.favorite?'is-favorite':'')+'" onclick="toggleChatFavorite('+c.id+',event)" title="'+(c.favorite?'Retirer des favoris':'Ajouter aux favoris')+'" aria-label="'+(c.favorite?'Retirer des favoris':'Ajouter aux favoris')+'"><i data-lucide="star"></i></button>'
+                    +'<i data-lucide="edit-2" class="w-[1rem] h-[1rem] text-blue-400 hover:text-blue-600" onclick="openRenameModal('+c.id+', decodeURIComponent(\''+rename+'\'), event)"></i>'
+                    +'<i data-lucide="trash-2" class="w-[1rem] h-[1rem] text-red-400 hover:text-red-600" onclick="deleteChat('+c.id+', event)"></i>'
+                    +'</div></div>';
+            }).join('');
+            if(window.lucide)lucide.createIcons();
         };
 
         window.openRenameModal = (id, currentTitle, event) => {
