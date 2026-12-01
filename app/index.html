@@ -1647,6 +1647,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
                 time: Number(remoteChat.time) || Date.now(),
                 mode: String(remoteChat.mode || 'chat'),
                 syncId,
+                favorite: Boolean(remoteChat.favorite),
                 ownerUid: (window.auth && window.auth.currentUser) ? window.auth.currentUser.uid : null
             };
             let localChatId;
