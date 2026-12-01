@@ -1957,7 +1957,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
             for(const f of await db.libraryFolders.where('ownerUid').equals(uid).toArray())try{
                 if(f.pendingDelete){if(f.cloudId)await hubApi('/api/library/folders/'+encodeURIComponent(f.cloudId),{method:'DELETE'});await db.libraryFolders.delete(f.id);continue;}
                 if(f.pendingSync){
-                    const d=await hubApi('/api/library/folders',{method:'POST',body:JSON.stringify({name:f.name})});
+                    const d=await hubApi('/api/library/folders',{method:'POST',body:JSON.stringify({id:f.id,name:f.name})});
                     const cloudId=d.folder.id;f={...f,...d.folder,ownerUid:uid,cloudId,pendingSync:false};
                 }
                 if(f.cloudId){
@@ -2017,10 +2017,10 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
             }
             if(libraryLoadError)html+='<div class="task-meta">'+escapeHubText(libraryLoadError)+' · Les éléments locaux restent accessibles.</div>';root.innerHTML=html;if(window.lucide)lucide.createIcons();
         }
-        function setLibraryTab(btn){libraryActiveTab=btn.dataset.libraryTab;document.querySelectorAll('[data-library-tab]').forEach(b=>b.classList.toggle('active',b===btn));renderLibraryItems();}
+        function setLibraryTab(btn){libraryActiveFolderId='';libraryActiveTab=btn.dataset.libraryTab;document.querySelectorAll('[data-library-tab]').forEach(b=>b.classList.toggle('active',b===btn));renderLibraryItems();}
         function filterLibrary(q){librarySearchQuery=q||'';renderLibraryItems();}
         function openLibraryCollection(name){const tab={'Discussions récentes':'Suggérés','Éléments enregistrés':'Favoris','Favoris':'Favoris','Discussions épinglées':'Favoris','Images partagées':'Images'}[name]||name;if(name==='Créer un dossier'){createLibraryFolder();return;}if(name==='Importer une image'){document.getElementById('library-import-input')?.click();return;}if(name==='Mes projets'){if(typeof selectAppMode==='function')selectAppMode('work');return;}const b=document.querySelector('[data-library-tab="'+tab+'"]');if(b)setLibraryTab(b);}
-        async function createLibraryFolder(){const name=prompt('Nom du dossier');if(!name||!name.trim())return;const uid=hubOwnerUid();let f={id:hubRandomId(),ownerUid:uid,name:name.trim(),created_at:Date.now(),conversation_ids:[],pendingSync:false};if(hubCloudReady()){try{const d=await hubApi('/api/library/folders',{method:'POST',body:JSON.stringify({name:f.name})});f={...d.folder,ownerUid:uid,cloudId:d.folder.id};}catch(e){alert('Dossier non enregistré : '+e.message);return;}}else if(uid!=='local')f.pendingSync=true;await db.libraryFolders.put(f);await loadLibraryData();}
+        async function createLibraryFolder(){const name=prompt('Nom du dossier');if(!name||!name.trim())return;const uid=hubOwnerUid();let f={id:hubRandomId(),ownerUid:uid,name:name.trim(),created_at:Date.now(),conversation_ids:[],pendingSync:false};if(hubCloudReady()){try{const d=await hubApi('/api/library/folders',{method:'POST',body:JSON.stringify({id:f.id,name:f.name})});f={...d.folder,ownerUid:uid,cloudId:d.folder.id};}catch(e){alert('Dossier non enregistré : '+e.message);return;}}else if(uid!=='local')f.pendingSync=true;await db.libraryFolders.put(f);await loadLibraryData();}
         async function deleteLibraryFolder(id){const f=await db.libraryFolders.get(String(id))||libraryCache.folders.find(x=>String(x.id)===String(id));if(!f||!confirm('Supprimer le dossier « '+f.name+' » ?'))return;if(hubCloudReady()&&f.cloudId){try{await hubApi('/api/library/folders/'+encodeURIComponent(f.cloudId),{method:'DELETE'});await db.libraryFolders.delete(f.id);}catch(e){alert('Suppression impossible : '+e.message);return;}}else if(f.pendingSync||!f.cloudId)await db.libraryFolders.delete(f.id);else{f.pendingDelete=true;await db.libraryFolders.put(f);}await loadLibraryData();}
         function openLibraryFolder(id){libraryActiveFolderId=String(id);renderLibraryItems();}
         function closeLibraryFolder(){libraryActiveFolderId='';renderLibraryItems();}
