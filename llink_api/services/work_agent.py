@@ -311,6 +311,22 @@ TOOLS: list[dict[str, Any]] = [
             "language": {"type": "string", "maxLength": 40}
         }, "required": ["file_id", "content", "expected_version"]}},
     },
+    {
+        "type": "function",
+        "function": {"name": "planner_list_tasks", "description": "Read the user Planifier tasks before answering questions or changing tasks.", "parameters": {"type": "object", "properties": {}}},
+    },
+    {
+        "type": "function",
+        "function": {"name": "planner_create_task", "description": "Create a saved task in the user Llink Planifier when explicitly requested.", "parameters": {"type": "object", "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 200}, "date": {"type": "string", "maxLength": 64}}, "required": ["title"]}},
+    },
+    {
+        "type": "function",
+        "function": {"name": "planner_update_task", "description": "Update the title, date, or completed state of a saved Planifier task. Read the list and use the exact task id.", "parameters": {"type": "object", "properties": {"task_id": {"type": "string", "pattern": "^[a-f0-9]{32}$"}, "title": {"type": "string", "minLength": 1, "maxLength": 200}, "date": {"type": "string", "maxLength": 64}, "done": {"type": "boolean"}}, "required": ["task_id"]}},
+    },
+    {
+        "type": "function",
+        "function": {"name": "planner_delete_task", "description": "Permanently delete one saved Planifier task. Read the list and use the exact task id.", "parameters": {"type": "object", "properties": {"task_id": {"type": "string", "pattern": "^[a-f0-9]{32}$"}}, "required": ["task_id"]}},
+    },
     {"type":"function","function":{"name":"project_sandbox_open","description":"Open an authenticated Work project in a fresh isolated E2B Linux sandbox. Loads at most 30 selected text files. Network is disabled by default; enable it only for dependency installation. No Llink secrets enter the sandbox.","parameters":{"type":"object","properties":{"project_id":{"type":"string","maxLength":32},"paths":{"type":"array","maxItems":30,"items":{"type":"string","maxLength":400}},"allow_internet_access":{"type":"boolean"}},"required":["project_id"]}}},
     {"type":"function","function":{"name":"project_run","description":"Run a real Linux command inside an open E2B project sandbox, e.g. python -m pytest -q, npm test or npm run build. Returns actual exit code, stdout and stderr. Diagnose non-zero results, fix and rerun.","parameters":{"type":"object","properties":{"session_id":{"type":"string","minLength":12,"maxLength":32},"command":{"type":"string","minLength":1,"maxLength":1800},"timeout_seconds":{"type":"integer","minimum":1,"maximum":60}},"required":["session_id","command"]}}},
     {"type":"function","function":{"name":"project_list_files","description":"List files in the isolated project sandbox, including generated outputs.","parameters":{"type":"object","properties":{"session_id":{"type":"string","minLength":12,"maxLength":32}},"required":["session_id"]}}},
@@ -1315,6 +1331,26 @@ async def _dispatch_tool(
                 "next": "Les modifications sont enregistrées. Relis le fichier pour contrôler le résultat."}
 
 
+    if name.startswith("planner_") and uid == "anonymous":
+        raise PermissionError("Connecte-toi pour consulter et gérer tes tâches Planifier.")
+    if name.startswith("planner_"):
+        from llink_api.api.routes import planner as planner_routes
+        if name == "planner_list_tasks":
+            result = await planner_routes.list_tasks(request=request, user=user, db=db)
+            return {"tasks": result.get("tasks", []), "count": result.get("count", 0)}
+        if name == "planner_create_task":
+            payload = planner_routes.PlannerTaskCreate(title=str(args.get("title") or ""), date=str(args.get("date") or "À planifier"))
+            result = await planner_routes.create_task(payload=payload, request=request, user=user, db=db)
+            return {"created": True, "task": result.get("task")}
+        if name == "planner_update_task":
+            changes = {key: args[key] for key in ("title", "date", "done") if key in args}
+            if not changes: raise ValueError("Indique le titre, la date ou l’état à modifier.")
+            payload = planner_routes.PlannerTaskUpdate(**changes)
+            result = await planner_routes.update_task(task_id=str(args.get("task_id") or ""), payload=payload, request=request, user=user, db=db)
+            return {"updated": True, "task": result.get("task")}
+        if name == "planner_delete_task":
+            result = await planner_routes.delete_task(task_id=str(args.get("task_id") or ""), request=request, user=user, db=db)
+            return {"deleted": bool(result.get("deleted")), "task_id": result.get("id")}
     if name.startswith("project_") and uid == "anonymous":
         raise PermissionError("Connecte-toi pour exécuter un projet dans un sandbox isolé.")
     if name.startswith("project_") and not __import__("os").getenv("E2B_API_KEY", "").strip():
@@ -1820,6 +1856,7 @@ def _available_tool_definitions(user: dict[str, Any]) -> list[dict[str, Any]]:
     allowed = {"update_plan", "document_plan", "document_begin", "document_add_blocks", "document_finalize", "artifact_verify", "create_text_file", "export_file"}
     if authenticated:
         allowed.update({"workspace_list_projects", "workspace_list_files", "workspace_read_file", "workspace_search_files", "workspace_create_project", "workspace_create_file", "workspace_update_file"})
+        allowed.update({"planner_list_tasks", "planner_create_task", "planner_update_task", "planner_delete_task"})
         if e2b_ready:
             allowed.update({"project_sandbox_open", "project_run", "project_list_files", "project_read_file", "project_sync_files"})
         allowed.add("web_open")
@@ -1964,6 +2001,7 @@ def _agent_system(preferences: str | None, available_tools: list[str] | None = N
         "create_text_file and export_file for standalone downloadable artifacts. Use workspace_list_projects, "
         "workspace_list_files, workspace_read_file and workspace_search_files to inspect real user files; "
         "use workspace_create_project, workspace_create_file and workspace_update_file to persist project changes. "
+        "Use planner_list_tasks to inspect the user Planifier tasks and planner_create_task, planner_update_task, planner_delete_task for explicit requests. Read before changes and verify writes. "
         "For source-code tasks, inspect the existing project and relevant files before editing; preserve unrelated "
         "content, use the returned expected_version, and reread changed files to verify the saved result. "
         "When a runnable project exists, use project_sandbox_open to load source files into an isolated Linux "
