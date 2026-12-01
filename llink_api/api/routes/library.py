@@ -161,9 +161,6 @@ async def create_library_folder(
     await enforce_endpoint_quota(request=request, user=user, db=db, scope="library_write")
     collection = _user_ref(db, str(user.get("uid") or "")).collection("library_folders")
     try:
-        snapshots = await asyncio.to_thread(lambda: list(collection.stream()))
-        if len(snapshots) >= MAX_FOLDERS_PER_USER:
-            raise HTTPException(status_code=409, detail=f"Tu as atteint la limite de {MAX_FOLDERS_PER_USER} dossiers.")
         folder_id = payload.id or uuid4().hex
         reference = collection.document(folder_id)
         existing = await asyncio.to_thread(reference.get)
@@ -172,6 +169,9 @@ async def create_library_folder(
             if str(stored.get("name") or "") == name:
                 return {"folder": {"id": folder_id, "name": name, "created_at": int(stored.get("created_at") or 0), "conversation_ids": stored.get("conversation_ids") or []}}
             raise HTTPException(status_code=409, detail="Cet identifiant de dossier existe déjà.")
+        snapshots = await asyncio.to_thread(lambda: list(collection.stream()))
+        if len(snapshots) >= MAX_FOLDERS_PER_USER:
+            raise HTTPException(status_code=409, detail=f"Tu as atteint la limite de {MAX_FOLDERS_PER_USER} dossiers.")
         data = {"name": name, "name_lower": name.casefold(), "created_at": int(time.time()), "conversation_ids": []}
         await asyncio.to_thread(lambda: reference.create(data))
         return {"folder": {"id": folder_id, "name": name, "created_at": data["created_at"], "conversation_ids": []}}
