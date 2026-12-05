@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" type="image/svg+xml" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="20" r="18" fill="none" stroke="%23FF5733" stroke-width="3"/><circle cx="76" cy="35" r="18" fill="none" stroke="%2333FF57" stroke-width="3"/><circle cx="76" cy="65" r="18" fill="none" stroke="%233357FF" stroke-width="3"/><circle cx="50" cy="80" r="18" fill="none" stroke="%23F333FF" stroke-width="3"/><circle cx="24" cy="65" r="18" fill="none" stroke="%23FFBD33" stroke-width="3"/><circle cx="24" cy="35" r="18" fill="none" stroke="%2333FFF3" stroke-width="3"/></svg>'>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kayembe Motaz | Recherche de Véhicules</title>
+    <style>
+        /* === VARIABLES & RESET === */
+        :root {
+            --primary: #1a365d;
+            --secondary: #e2e8f0;
+            --accent: #e53e3e;
+            --text-dark: #2d3748;
+            --text-light: #718096;
+            --bg-color: #f7fafc;
+            --white: #ffffff;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+        body { background-color: var(--bg-color); color: var(--text-dark); line-height: 1.6; }
+
+        /* === HEADER === */
+        header {
+            background-color: var(--primary);
+            color: var(--white);
+            padding: 2rem 1rem;
+            text-align: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        header h1 { font-size: 2.5rem; letter-spacing: 1px; }
+        header p { font-size: 1.1rem; opacity: 0.9; margin-top: 0.5rem; }
+        .contact-badge {
+            display: inline-block;
+            background-color: var(--accent);
+            padding: 0.5rem 1.5rem;
+            border-radius: 50px;
+            font-weight: bold;
+            margin-top: 1rem;
+        }
+
+        /* === MOTEUR DE RECHERCHE === */
+        .search-container {
+            max-width: 1000px;
+            margin: -2rem auto 2rem auto;
+            background: var(--white);
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1);
+            position: relative;
+            z-index: 10;
+        }
+        .search-container h2 { margin-bottom: 1.5rem; color: var(--primary); border-bottom: 2px solid var(--secondary); padding-bottom: 0.5rem; }
+        
+        .filters {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1.5rem;
+        }
+        .filter-group { display: flex; flex-direction: column; }
+        .filter-group label { font-weight: bold; margin-bottom: 0.5rem; font-size: 0.9rem; }
+        .filter-group select, .filter-group input {
+            padding: 0.75rem;
+            border: 1px solid #cbd5e0;
+            border-radius: 6px;
+            font-size: 1rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .filter-group select:focus, .filter-group input:focus { border-color: var(--primary); }
+        
+        .search-actions {
+            margin-top: 2rem;
+            display: flex;
+            gap: 1rem;
+            justify-content: flex-end;
+        }
+        .btn {
+            padding: 0.75rem 2rem;
+            border: none;
+            border-radius: 6px;
+            font-weight: bold;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: transform 0.2s, opacity 0.2s;
+        }
+        .btn:hover { transform: translateY(-2px); opacity: 0.9; }
+        .btn-primary { background-color: var(--primary); color: var(--white); }
+        .btn-secondary { background-color: var(--secondary); color: var(--text-dark); }
+
+        /* === LISTE DES VOITURES === */
+        .results-container {
+            max-width: 1200px;
+            margin: 0 auto 4rem auto;
+            padding: 0 1rem;
+        }
+        .results-header { margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; }
+        
+        .car-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            gap: 2rem;
+        }
+        
+        .car-card {
+            background: var(--white);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            transition: transform 0.2s;
+        }
+        .car-card:hover { transform: translateY(-5px); box-shadow: 0 10px 15px rgba(0,0,0,0.1); }
+        
+        .car-images { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
+        .car-images::-webkit-scrollbar { height: 6px; }
+        .car-images::-webkit-scrollbar-thumb { background: #cbd5e0; border-radius: 3px; }
+        .car-images img {
+            width: 100%;
+            height: 220px;
+            object-fit: cover;
+            scroll-snap-align: start;
+            flex-shrink: 0;
+            cursor: zoom-in;
+        }
+        
+        .car-info { padding: 1.5rem; }
+        .car-title { font-size: 1.25rem; font-weight: bold; color: var(--primary); margin-bottom: 0.5rem; }
+        .car-price { font-size: 1.5rem; font-weight: bold; color: var(--accent); margin-bottom: 1rem; }
+        
+        .car-specs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.5rem;
+            font-size: 0.9rem;
+            color: var(--text-light);
+            background: var(--bg-color);
+            padding: 1rem;
+            border-radius: 6px;
+        }
+        .car-specs span { display: flex; align-items: center; gap: 0.5rem; }
+        .car-specs strong { color: var(--text-dark); }
+
+        .no-results { grid-column: 1 / -1; text-align: center; padding: 3rem; font-size: 1.2rem; color: var(--text-light); }
+
+        /* === MODAL IMAGE === */
+        .modal {
+            display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.9);
+            z-index: 1000; justify-content: center; align-items: center; padding: 2rem;
+        }
+        .modal img { max-width: 100%; max-height: 90vh; border-radius: 8px; }
+        .modal-close {
+            position: absolute; top: 1rem; right: 2rem; color: white; font-size: 2rem; font-weight: bold; cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Kayembe Motaz</h1>
+        <p>L'excellence automobile à votre portée</p>
+        <div class="contact-badge">+255 699 529 930</div>
+    </header>
+
+    <main>
+        <!-- MOTEUR DE RECHERCHE -->
+        <section class="search-container">
+            <h2>Trouvez votre véhicule idéal</h2>
+            <div class="filters">
+                <div class="filter-group">
+                    <label for="filter-brand">Marque</label>
+                    <select id="filter-brand">
+                        <option value="">Toutes les marques</option>
+                        <option value="Toyota">Toyota</option>
+                        <option value="Mercedes">Mercedes</option>
+                        <option value="BMW">BMW</option>
+                        <option value="Nissan">Nissan</option>
+                        <option value="Volwagen">Volwagen</option>
+                        <option value="Suzuru">Suzuru</option>
+                        <option value="EICHER">EICHER</option>
+                        <option value="Mitsubish">Mitsubish</option>
+                        <option value="CWOH">CWOH</option>
+                        <option value="Fuso">Fuso</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label for="filter-type">Type de véhicule</label>
+                    <select id="filter-type">
+                        <option value="">Tous les types</option>
+                        <option value="Berline">Berline</option>
+                        <option value="SUV">Jeep / SUV</option>
+                        <option value="Bus">Bus</option>
+                        <option value="Pick up">Pick up</option>
+                        <option value="Jeep">Jeep</option>
+                        <option value="Camion">Camion</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label for="filter-max-price">Budget Maximum ($)</label>
+                    <input type="number" id="filter-max-price" placeholder="Ex: 5000">
+                </div>
+                <div class="filter-group">
+                    <label for="filter-color">Couleur</label>
+                    <select id="filter-color">
+                        <option value="">Toutes les couleurs</option>
+                        <option value="Noir">Noir</option>
+                        <option value="Blanc">Blanc</option>
+                        <option value="Gris">Gris</option>
+                        <option value="Bleu">Bleu</option>
+                        <option value="Rouge">Rouge</option>
+                        <option value="Vert">Vert</option>
+                        <option value="Jaune">Jaune</option>
+                        <option value="Chocolat">Chocolat</option>
+                        <option value="Rose">Rose</option>
+                        <option value="Argent">Argent</option>
+                    </select>
+                </div>
+            </div>
+            <div class="search-actions">
+                <button class="btn btn-secondary" onclick="resetFilters()">Réinitialiser</button>
+                <button class="btn btn-primary" onclick="filterCars()">Lancer la recherche</button>
+            </div>
+        </section>
+
+        <!-- LISTE DES RESULTATS -->
+        <section class="results-container">
+            <div class="results-header">
+                <h3 id="result-count">Toutes nos voitures (2)</h3>
+            </div>
+            <div class="car-grid" id="car-list">
+                <!-- Les voitures seront injectées ici par Javascript -->
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL POUR LES IMAGES -->
+    <div class="modal" id="image-modal" onclick="closeModal()">
+        <span class="modal-close">&times;</span>
+        <img id="modal-img" src="" alt="Zoom" onclick="event.stopPropagation()">
+    </div>
+
+    <script>
+        // LA BASE DE DONNÉES (Tu ajouteras les autres ici)
+        const carsData = [
+            {
+                id: 20,
+                brand: "Toyota",
+                model: "Land Cruiser Prado J120",
+                type: "SUV",
+                price: 10000,
+                color: "Gris",
+                year: 2008,
+                transmission: "Automatic",
+                fuel: "Diesel",
+                images: [
+                    "./20/1.jpg",
+                    "./20/2.jpg",
+                    "./20/3.jpg"
+                ]
+            },
+            {
+                id: 2,
+                brand: "Toyato",
+                model: "Land Cruiser Prado",
+                type: "SUV",
+                price: 3000,
+                color: "Blanc",
+                year: 2001,
+                transmission: "Automatic",
+                fuel: "Diesel",
+                images: [
+                    "./2/1.jpg",
+                    "./2/2.jpg",
+                    "./2/3.jpg",
+                    "./2/4.jpg"
+                ]
+            },
+            {
+                id: 1,
+                brand: "Toyota",
+                model: "Land Cruiser TX J150",
+                type: "SUV",
+                price: 18000,
+                color: "Gris",
+                year: 2012,
+                transmission: "Manuelle",
+                fuel: "Diesel",
+                images: [
+                    "./1/1.jpg",
+                    "./1/2.jpg",
+                    "./1/3.jpg",
+                    "./1/4.jpg"
+                ]
+            },
+            {
+                id: 3,
+                brand: "Volkswagen",
+                model: "Amarok",
+                type: "Pick up",
+                price: 48000,
+                color: "Noir",
+                year: 2024,
+                transmission: "Automatic",
+                fuel: "Fuel Diesel",
+                images: [
+                    "./3/1.png",
+                    "./3/2.png",
+                    "./3/3.png",
+                    "./3/4.png"
+                ]
+            },
+            {
+                id: 4,
+                brand: "Suzuki",
+                model: "Jimmy",
+                type: "Jeep",
+                price: 23000,
+                color: "Rouge",
+                year: 2024,
+                transmission: "Automatic",
+                fuel: "Essence",
+                images: [
+                    "./4/1.png",
+                    "./4/2.png",
+                    "./4/3.png",
+                    "./4/4.png"
+                ]
+            },
+            {
+                id: 5,
+                brand: "EICHER",
+                model: "Pro 3015",
+                type: "Camion",
+                price: 25000,
+                color: "Blanc",
+                year: 2022,
+                transmission: "Automatic",
+                fuel: "Diesel",
+                images: [
+                    "./5/1.png",
+                    "./5/2.png",
+                    "./5/3.png"
+                ]
+            },
+            {
+                id: 6,
+                brand: "Toyota",
+                model: "Harrie",
+                type: "SUV",
+                price: 33000,
+                color: "Noir",
+                year: 2020,
+                transmission: "Automatic",
+                fuel: "Essence",
+                images: [
+                    "./6/1.png",
+                    "./6/2.png",
+                    "./6/3.png",
+                    "./6/4.png"
+                ]
+            },
+            {
+                id: 7,
+                brand: "Toyota",
+                model: "Prado TX",
+                type: "SUV",
+                price: 31000,
+                color: "Noir",
+                year: 2015,
+                transmission: "Automatic",
+                fuel: "Fuel Diesel",
+                images: [
+                    "./7/1.png"
+                ]
+            },
+            {
+                id: 8,
+                brand: "BMW",
+                model: " ",
+                type: "Berline",
+                price: 4000,
+                color: "Blanc",
+                year: 2008,
+                transmission: "Automatic",
+                fuel: "Essence",
+                images: [
+                    "./8/1.png",
+                    "./8/2.png",
+                    "./8/3.png"
+                ]
+            },
+            {
+                id: 9,
+                brand: "Howo",
+                model: " ",
+                type: "Camion",
+                price: 25000,
+                color: "Blanc",
+                year: 2015,
+                transmission: "Automatic",
+                fuel: "Diesel",
+                images: [
+                    "./9/1.png",
+                    "./9/2.png",
+                    "./9/3.png",
+                    "./9/4.png"
+                ]
+            },
+            {
+                id: 10,
+                brand: "Toyota",
+                model: "Prado TX",
+                type: "SUV",
+                price: 17000,
+                color: "Blanc",
+                year: 2005,
+                transmission: "Automatic",
+                fuel: "Fuel Petrol",
+                images: [
+                    "./10/1.png",
+                    "./10/2.png",
+                    "./10/3.png",
+                    "./10/4.png"
+                ]
+            },
+            {
+                id: 11,
+                brand: "Mitsubishi",
+                model: "Canter Chassis-C abine",
+                type: "Camion",
+                price: 12000,
+                color: "Bleu",
+                year: 2015,
+                transmission: "Automatic",
+                fuel: "Essence",
+                images: [
+                    "./11/1.png",
+                    "./11/2.png",
+                    "./11/3.png",
+                    "./11/4.png"
+                ]
+            },
+            {
+                id: 12,
+                brand: "Toyota",
+                model: "NOAH SHAPE(DND)",
+                type: "Monopace",
+                price: 8500,
+                color: "Noir",
+                year: 2005,
+                transmission: "Automatic",
+                fuel: "Essence",
+                images: [
+                    "./12/1.png",
+                    "./12/2.png",
+                    "./12/3.png",
+                    "./12/4.png"
+                ]
+            },
+            {
+                id: 13,
+                brand: "Toyota",
+                model: "Landecruiser Gx Standard",
+                type: "SUV",
+                price: 43000,
+                color: "Noir",
+                year: 2015,
+                transmission: "Automatic",
+                fuel: "Essence",
+                images: [
+                    "./13/1.png",
+                    "./13/2.png",
+                    "./13/3.png",
+                    "./13/4.png"
+                ]
+            },
+            {
+                id: 14,
+                brand: "Fuso",
+                model: "LONG BASE:CEY",
+                type: "Camion",
+                price: 17000,
+                color: "Vert",
+                year: 2015,
+                transmission: "Manuel",
+                fuel: "Diesel",
+                images: [
+                    "./14/1.png",
+                    "./14/2.png",
+                    "./14/3.png",
+                    "./14/4.png"
+                ]
+            },
+            {
+                id: 15,
+                brand: "Fuso",
+                model: "Canter 2020",
+                type: "Camion",
+                price: 18000,
+                color: "Jaune",
+                year: 2020,
+                transmission: "Automatic",
+                fuel: "Essence",
+                images: [
+                    "./15/1.png",
+                    "./15/2.png",
+                    "./15/3.png",
+                    "./15/4.png"
+                ]
+            },
+            {
+                id: 16,
+                brand: "Toyota",
+                model: "Landcruiser",
+                type: "SUV",
+                price: 32000,
+                color: "Noir",
+                year: 2015,
+                transmission: "Automatic",
+                fuel: "Diesel",
+                images: [
+                    "./16/1.png",
+                    "./16/2.png",
+                    "./16/3.png",
+                    "./16/4.png"
+                ]
+            },
+            {
+                id: 17,
+                brand: "Toyota",
+                model: "Probox",
+                type: "Break",
+                price: 7500,
+                color: "Gris",
+                year: 2015,
+                transmission: "Automatic",
+                fuel: "Essence",
+                images: [
+                    "./17/1.png",
+                    "./17/2.png",
+                    "./17/3.png",
+                    "./17/4.png"
+                ]
+            },
+            {
+                id: 18,
+                brand: "Toyota",
+                model: "Hilux",
+                type: "Pick up",
+                price: 9000,
+                color: "Chocolat",
+                year: 2015,
+                transmission: "Automatic",
+                fuel: "Essence",
+                images: [
+                    "./18/1.png",
+                    "./18/2.png",
+                    "./18/3.png",
+                    "./18/4.png"
+                ]
+            },
+            {
+                id: 19,
+                brand: "Fuso",
+                model: "Longbase mninga",
+                type: "Camion",
+                price: 17000,
+                color: "Bleu",
+                year: 2015,
+                transmission: "Automatic",
+                fuel: "Diesel",
+                images: [
+                    "./19/1.png",
+                    "./19/2.png",
+                    "./19/3.png",
+                    "./19/4.png"
+                ]
+            },
+            {
+                id: 21,
+                brand: "Toyota",
+                model: "Hilux",
+                type: "Pick up",
+                price: 9000,
+                color: "Vert",
+                year: 2000,
+                transmission: "Automatic",
+                fuel: "Diesel",
+                images: [
+                    "./21/1.png",
+                    "./21/2.png",
+                    "./21/3.png",
+                    "./21/4.png"
+                ]
+            },
+            {
+                id: 22,
+                brand: "Fuso",
+                model: "Long",
+                type: "Camion",
+                price: 18000,
+                color: "Rose",
+                year: 2015,
+                transmission: "Automatic",
+                fuel: "Essence",
+                images: [
+                    "./22/1.png",
+                    "./22/2.png",
+                    "./22/3.png",
+                    "./22/4.png"
+                ]
+            },
+            {
+                id: 23,
+                brand: "Suzuki",
+                model: "Baleno",
+                type: "Berline",
+                price: 4000,
+                color: "Argent",
+                year: 2000,
+                transmission: "Automatic",
+                fuel: "Essence",
+                images: [
+                    "./23/1.png",
+                    "./23/2.png",
+                    "./23/3.png"
+                ]
+            },
+            {
+                id: 24,
+                brand: "Mitsubishi Fuso",
+                model: "Canter",
+                type: "Chassis Camion 4T",
+                price: 28000,
+                color: "Blanc",
+                year: 2016,
+                transmission: "Manuelle",
+                fuel: "Diesel",
+                images: [
+                    "./24/1.jpg",
+                    "./24/2.jpg",
+                    "./24/3.jpg",
+                    "./24/4.jpg"
+                ]
+            },
+            {
+                id: 25,
+                brand: "Toyota",
+                model: "Harrier XU80/Venza",
+                type: "SUV",
+                price: 38000,
+                color: "Noir",
+                year: 2022,
+                transmission: "Automatic",
+                fuel: "Essence",
+                images: [
+                    "./25/1.jpg",
+                    "./25/2.jpg",
+                    "./25/3.jpg",
+                    "./25/4.jpg"
+                ]
+            },
+            {
+                id: 26,
+                brand: "Toyota",
+                model: "Land Cruiser 300 ZX",
+                type: "SUV",
+                price: 6000,
+                color: "Blanc",
+                year: 2023,
+                transmission: "Automatic",
+                fuel: "Essence",
+                images: [
+                    "./26/1.jpg",
+                    "./26/2.jpg",
+                    "./26/3.jpg",
+                    "./26/4.jpg"
+                ]
+            },
+            {
+                id: 27,
+                brand: "Toyota",
+                model: "Carina Ti/Premio T210",
+                type: "Berline",
+                price: 10000,
+                color: "Blanc",
+                year: 2000,
+                transmission: "Automatic",
+                fuel: "Essence",
+                images: [
+                    "./27/1.jpg",
+                    "./27/2.jpg",
+                    "./27/3.jpg",
+                    "./27/4.jpg"
+                ]
+            }
+        ];
+
+        const carListElement = document.getElementById('car-list');
+        const resultCountElement = document.getElementById('result-count');
+
+        // Fonction pour afficher les voitures
+        function renderCars(cars) {
+            carListElement.innerHTML = '';
+            
+            if (cars.length === 0) {
+                carListElement.innerHTML = `<div class="no-results">Aucun véhicule ne correspond à vos critères. Essayez de modifier vos filtres.</div>`;
+                resultCountElement.textContent = "Aucun résultat";
+                return;
+            }
+
+            resultCountElement.textContent = `${cars.length} véhicule(s) trouvé(s)`;
+
+            cars.forEach(car => {
+                // Génération des balises <img> pour chaque photo de la voiture
+                const imagesHTML = car.images.map(imgSrc => 
+                    `<img src="${imgSrc}" alt="${car.brand} ${car.model}" onclick="openModal('${imgSrc}')">`
+                ).join('');
+
+                const carHTML = `
+                    <div class="car-card">
+                        <div class="car-images no-scrollbar">
+                            ${imagesHTML}
+                        </div>
+                        <div class="car-info">
+                            <div class="car-title">${car.brand} ${car.model}</div>
+                            <div class="car-price">${car.price.toLocaleString()} $</div>
+                            <div class="car-specs">
+                                <span><strong>Type:</strong> ${car.type}</span>
+                                <span><strong>Couleur:</strong> ${car.color}</span>
+                                <span><strong>Année:</strong> ${car.year}</span>
+                                <span><strong>Boîte:</strong> ${car.transmission}</span>
+                                <span style="grid-column: 1 / -1"><strong>Carburant:</strong> ${car.fuel}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                carListElement.innerHTML += carHTML;
+            });
+        }
+
+        // Fonction de filtrage (Le coeur du moteur de recherche)
+        function filterCars() {
+            const brand = document.getElementById('filter-brand').value;
+            const type = document.getElementById('filter-type').value;
+            const maxPrice = document.getElementById('filter-max-price').value;
+            const color = document.getElementById('filter-color').value;
+
+            const filteredCars = carsData.filter(car => {
+                // Si le filtre est vide, ça passe (true). Sinon, ça doit correspondre.
+                const matchBrand = brand === "" || car.brand === brand;
+                const matchType = type === "" || car.type === type;
+                const matchPrice = maxPrice === "" || car.price <= parseInt(maxPrice);
+                const matchColor = color === "" || car.color === color;
+
+                return matchBrand && matchType && matchPrice && matchColor;
+            });
+
+            renderCars(filteredCars);
+        }
+
+        function resetFilters() {
+            document.getElementById('filter-brand').value = "";
+            document.getElementById('filter-type').value = "";
+            document.getElementById('filter-max-price').value = "";
+            document.getElementById('filter-color').value = "";
+            renderCars(carsData); // Réaffiche tout
+        }
+
+        // Gestion du modal d'image
+        const modal = document.getElementById('image-modal');
+        const modalImg = document.getElementById('modal-img');
+
+        function openModal(imgSrc) {
+            modalImg.src = imgSrc;
+            modal.style.display = "flex";
+        }
+
+        function closeModal() {
+            modal.style.display = "none";
+        }
+
+        // Affichage initial
+        renderCars(carsData);
+    </script>
+</body>
+</html>
