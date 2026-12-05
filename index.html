@@ -1,785 +1,713 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="fr">
 <head>
-    <meta charset="UTF-8">
-    <link rel="icon" type="image/svg+xml" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="20" r="18" fill="none" stroke="%23FF5733" stroke-width="3"/><circle cx="76" cy="35" r="18" fill="none" stroke="%2333FF57" stroke-width="3"/><circle cx="76" cy="65" r="18" fill="none" stroke="%233357FF" stroke-width="3"/><circle cx="50" cy="80" r="18" fill="none" stroke="%23F333FF" stroke-width="3"/><circle cx="24" cy="65" r="18" fill="none" stroke="%23FFBD33" stroke-width="3"/><circle cx="24" cy="35" r="18" fill="none" stroke="%2333FFF3" stroke-width="3"/></svg>'>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kayembe Motaz | Recherche de Véhicules</title>
-    <style>
-        /* === VARIABLES & RESET === */
-        :root {
-            --primary: #1a365d;
-            --secondary: #e2e8f0;
-            --accent: #e53e3e;
-            --text-dark: #2d3748;
-            --text-light: #718096;
-            --bg-color: #f7fafc;
-            --white: #ffffff;
-        }
-        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
-        body { background-color: var(--bg-color); color: var(--text-dark); line-height: 1.6; }
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="20" r="18" fill="none" stroke="%23FF5733" stroke-width="3"/><circle cx="76" cy="35" r="18" fill="none" stroke="%2333FF57" stroke-width="3"/><circle cx="76" cy="65" r="18" fill="none" stroke="%233357FF" stroke-width="3"/><circle cx="50" cy="80" r="18" fill="none" stroke="%23F333FF" stroke-width="3"/><circle cx="24" cy="65" r="18" fill="none" stroke="%23FFBD33" stroke-width="3"/><circle cx="24" cy="35" r="18" fill="none" stroke="%2333FFF3" stroke-width="3"/></svg>'>
+<title>Llink IA — Un cerveau pour toute l'équipe</title>
+<meta name="description" content="Llink IA relie vos fichiers, vos messages et vos outils dans une seule intelligence. Par Crypt Enterprise.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#050507; --ink:#F5F5F7; --muted:#9A9AA6; --line:rgba(255,255,255,.09);
+  --violet:#7C5CFF; --violet2:#9B83FF; --amber:#F5A524; --card:rgba(14,14,20,.55);
+  --font:"Inter Tight",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+button,input{font:inherit;color:inherit}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0}
+.veil{position:fixed;inset:0;z-index:1;pointer-events:none;
+  background:radial-gradient(120% 90% at 50% 50%,transparent 55%,rgba(5,5,7,.75) 100%)}
+main,header,footer{position:relative;z-index:2}
 
-        /* === HEADER === */
-        header {
-            background-color: var(--primary);
-            color: var(--white);
-            padding: 2rem 1rem;
-            text-align: center;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-        }
-        header h1 { font-size: 2.5rem; letter-spacing: 1px; }
-        header p { font-size: 1.1rem; opacity: 0.9; margin-top: 0.5rem; }
-        .contact-badge {
-            display: inline-block;
-            background-color: var(--accent);
-            padding: 0.5rem 1.5rem;
-            border-radius: 50px;
-            font-weight: bold;
-            margin-top: 1rem;
-        }
+/* nav */
+.nav{position:fixed;top:0;left:0;right:0;z-index:10;display:flex;align-items:center;justify-content:space-between;
+  padding:22px clamp(16px,5vw,60px);transition:background .4s,backdrop-filter .4s,padding .4s}
+.nav.scrolled{background:rgba(5,5,7,.6);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding-top:14px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:10px;font-weight:500;font-size:19px;letter-spacing:-.01em}
+.logo svg{width:30px;height:30px}
+.links{display:flex;align-items:center;gap:34px;margin-right:6px;font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;color:#d6d6de}
+.links a:not(.btn){position:relative;padding:4px 0}
+.links a:not(.btn)::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:1px;background:currentColor;transform:scaleX(0);transform-origin:left;transition:transform .35s}
+.links a:not(.btn):hover::after{transform:scaleX(1)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 20px;border-radius:999px;border:0;cursor:pointer;
+  background:var(--violet);color:#fff;font-size:12.5px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;
+  box-shadow:0 8px 30px -10px rgba(124,92,255,.8);transition:transform .25s,background .25s,box-shadow .25s}
+.btn:hover{background:var(--violet2);transform:translateY(-1px);box-shadow:0 12px 36px -10px rgba(124,92,255,.95)}
+.btn.ghost{background:transparent;border:1px solid rgba(255,255,255,.22);box-shadow:none}
+.btn.ghost:hover{background:rgba(255,255,255,.06)}
+.burger{display:none;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:none;cursor:pointer;place-items:center}
+.burger span{display:block;width:16px;height:1.5px;background:#fff;box-shadow:0 5px 0 #fff,0 -5px 0 #fff}
 
-        /* === MOTEUR DE RECHERCHE === */
-        .search-container {
-            max-width: 1000px;
-            margin: -2rem auto 2rem auto;
-            background: var(--white);
-            padding: 2rem;
-            border-radius: 12px;
-            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1);
-            position: relative;
-            z-index: 10;
-        }
-        .search-container h2 { margin-bottom: 1.5rem; color: var(--primary); border-bottom: 2px solid var(--secondary); padding-bottom: 0.5rem; }
-        
-        .filters {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 1.5rem;
-        }
-        .filter-group { display: flex; flex-direction: column; }
-        .filter-group label { font-weight: bold; margin-bottom: 0.5rem; font-size: 0.9rem; }
-        .filter-group select, .filter-group input {
-            padding: 0.75rem;
-            border: 1px solid #cbd5e0;
-            border-radius: 6px;
-            font-size: 1rem;
-            outline: none;
-            transition: border-color 0.2s;
-        }
-        .filter-group select:focus, .filter-group input:focus { border-color: var(--primary); }
-        
-        .search-actions {
-            margin-top: 2rem;
-            display: flex;
-            gap: 1rem;
-            justify-content: flex-end;
-        }
-        .btn {
-            padding: 0.75rem 2rem;
-            border: none;
-            border-radius: 6px;
-            font-weight: bold;
-            font-size: 1rem;
-            cursor: pointer;
-            transition: transform 0.2s, opacity 0.2s;
-        }
-        .btn:hover { transform: translateY(-2px); opacity: 0.9; }
-        .btn-primary { background-color: var(--primary); color: var(--white); }
-        .btn-secondary { background-color: var(--secondary); color: var(--text-dark); }
+/* layout */
+section{min-height:100vh;min-height:100svh;padding:120px clamp(16px,7vw,110px);display:flex;flex-direction:column;justify-content:center}
+.wrap{max-width:1180px;width:100%;margin:0 auto}
+.eyebrow{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--amber);font-weight:500}
+h1{font-weight:400;font-size:clamp(44px,6.4vw,100px);line-height:.98;letter-spacing:-.045em}
+h2{font-weight:400;font-size:clamp(36px,5vw,68px);line-height:1.02;letter-spacing:-.035em}
+h3{font-weight:500;font-size:19px;letter-spacing:-.01em}
+p{color:#c9c9d2;line-height:1.55}
 
-        /* === LISTE DES VOITURES === */
-        .results-container {
-            max-width: 1200px;
-            margin: 0 auto 4rem auto;
-            padding: 0 1rem;
-        }
-        .results-header { margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; }
-        
-        .car-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-            gap: 2rem;
-        }
-        
-        .car-card {
-            background: var(--white);
-            border-radius: 12px;
-            overflow: hidden;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
-            transition: transform 0.2s;
-        }
-        .car-card:hover { transform: translateY(-5px); box-shadow: 0 10px 15px rgba(0,0,0,0.1); }
-        
-        .car-images { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
-        .car-images::-webkit-scrollbar { height: 6px; }
-        .car-images::-webkit-scrollbar-thumb { background: #cbd5e0; border-radius: 3px; }
-        .car-images img {
-            width: 100%;
-            height: 220px;
-            object-fit: cover;
-            scroll-snap-align: start;
-            flex-shrink: 0;
-            cursor: zoom-in;
-        }
-        
-        .car-info { padding: 1.5rem; }
-        .car-title { font-size: 1.25rem; font-weight: bold; color: var(--primary); margin-bottom: 0.5rem; }
-        .car-price { font-size: 1.5rem; font-weight: bold; color: var(--accent); margin-bottom: 1rem; }
-        
-        .car-specs {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 0.5rem;
-            font-size: 0.9rem;
-            color: var(--text-light);
-            background: var(--bg-color);
-            padding: 1rem;
-            border-radius: 6px;
-        }
-        .car-specs span { display: flex; align-items: center; gap: 0.5rem; }
-        .car-specs strong { color: var(--text-dark); }
+/* hero */
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.hero-txt{max-width:560px}
+.hero h1 .w{display:block;overflow:hidden;white-space:nowrap;padding-bottom:.04em}
+.hero h1 .w span{display:block;transform:translateY(105%);animation:up 1.1s cubic-bezier(.2,.8,.2,1) forwards}
+.hero h1 .w:nth-child(2) span{animation-delay:.12s}.hero h1 .w:nth-child(3) span{animation-delay:.24s}
+@keyframes up{to{transform:none}}
+.hero .eyebrow{margin-top:34px}
+.hero p{margin-top:14px;font-size:17px;max-width:420px}
+.cta-row{display:flex;gap:12px;margin-top:30px;flex-wrap:wrap}
+.fade-in{opacity:0;animation:fi 1s ease forwards}
+.d1{animation-delay:.55s}.d2{animation-delay:.7s}.d3{animation-delay:.85s}.d4{animation-delay:1.6s}
+@keyframes fi{to{opacity:1}}
+.hint{position:absolute;right:clamp(16px,6vw,90px);bottom:38px;display:flex;align-items:center;gap:10px;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.hint i{width:28px;height:28px;border-radius:50%;border:1px solid rgba(255,255,255,.25);position:relative}
+.hint i::after{content:"";position:absolute;inset:8px;border-radius:50%;background:#fff;animation:ping 2s infinite}
+@keyframes ping{0%{transform:scale(.6);opacity:1}100%{transform:scale(2.2);opacity:0}}
+.scroll{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);width:1px;height:46px;background:linear-gradient(transparent,rgba(255,255,255,.5));overflow:hidden}
+.scroll::after{content:"";position:absolute;left:0;top:-50%;width:1px;height:50%;background:#fff;animation:sc 2.2s infinite}
+@keyframes sc{to{top:110%}}
+.hero{position:relative}
 
-        .no-results { grid-column: 1 / -1; text-align: center; padding: 3rem; font-size: 1.2rem; color: var(--text-light); }
+/* how */
+.how .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.how .col{grid-column:2}
+.steps{margin-top:44px;display:grid;gap:4px}
+.step{display:grid;grid-template-columns:56px 1fr;gap:10px;padding:22px 0;border-top:1px solid var(--line)}
+.step:last-child{border-bottom:1px solid var(--line)}
+.step b{font-weight:400;font-size:13px;color:var(--amber);letter-spacing:.08em;padding-top:4px}
+.step p{margin-top:6px;font-size:15.5px}
 
-        /* === MODAL IMAGE === */
-        .modal {
-            display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.9);
-            z-index: 1000; justify-content: center; align-items: center; padding: 2rem;
-        }
-        .modal img { max-width: 100%; max-height: 90vh; border-radius: 8px; }
-        .modal-close {
-            position: absolute; top: 1rem; right: 2rem; color: white; font-size: 2rem; font-weight: bold; cursor: pointer;
-        }
-    </style>
+/* features */
+.features h2,.pricing h2{text-align:center;max-width:780px;margin:14px auto 0}
+.features .eyebrow,.pricing .eyebrow{text-align:center;display:block}
+.sub{text-align:center;max-width:560px;margin:18px auto 0;font-size:16.5px}
+.grid{margin-top:56px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.card{position:relative;padding:28px;border-radius:20px;border:1px solid var(--line);background:var(--card);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);overflow:hidden;transition:border-color .35s,transform .35s}
+.card::before{content:"";position:absolute;inset:0;background:radial-gradient(360px circle at var(--x,50%) var(--y,0%),rgba(124,92,255,.16),transparent 60%);opacity:0;transition:opacity .35s;pointer-events:none}
+.card:hover{border-color:rgba(255,255,255,.18);transform:translateY(-3px)}
+.card:hover::before{opacity:1}
+.ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:rgba(255,255,255,.05);border:1px solid var(--line);margin-bottom:22px}
+.ic svg{width:19px;height:19px}
+.card p{margin-top:8px;font-size:15px}
+
+/* pricing */
+.plans{margin-top:56px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.plan{display:flex;flex-direction:column}
+.plan .tier{display:flex;align-items:center;gap:10px;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:#d6d6de}
+.plan .tier i{width:10px;height:10px;border-radius:50%}
+.price{margin-top:22px;font-size:44px;font-weight:400;letter-spacing:-.04em}
+.price small{font-size:14px;color:var(--muted);letter-spacing:0;margin-left:4px}
+.credits{font-size:14px;color:var(--muted);margin-top:4px}
+.plan ul{list-style:none;margin:22px 0 26px;display:grid;gap:10px;font-size:14.5px;color:#c9c9d2}
+.plan li{display:flex;gap:10px;align-items:flex-start}
+.plan li::before{content:"";flex:none;width:6px;height:6px;margin-top:7px;border-radius:2px;transform:rotate(45deg);background:var(--violet2)}
+.plan .btn{margin-top:auto;width:100%}
+.plan.best{border-color:rgba(124,92,255,.55);background:linear-gradient(180deg,rgba(124,92,255,.12),var(--card) 55%)}
+.badge{position:absolute;top:22px;right:22px;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;padding:5px 9px;border-radius:999px;background:rgba(124,92,255,.2);color:#cfc4ff}
+.note{text-align:center;color:var(--muted);font-size:13px;margin-top:22px}
+
+/* final cta */
+.final{text-align:center;justify-content:flex-end;padding-bottom:110px}
+.final h2{max-width:760px;margin:14px auto 0}
+.final p{max-width:500px;margin:16px auto 0}
+.form{display:flex;gap:8px;max-width:440px;margin:30px auto 0;padding:6px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(10,10,14,.6);backdrop-filter:blur(12px)}
+.form input{flex:1;min-width:0;background:none;border:0;outline:0;padding:0 16px;font-size:15px}
+.form input::placeholder{color:#7d7d88}
+.ok{margin-top:14px;font-size:14px;color:#cfc4ff;min-height:20px}
+
+footer{border-top:1px solid var(--line);padding:28px clamp(16px,5vw,60px);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);background:rgba(5,5,7,.7)}
+footer nav{display:flex;gap:22px}
+footer a:hover{color:#fff}
+
+/* reveal */
+.rv{opacity:0;transform:translateY(28px);transition:opacity .9s ease,transform 1s cubic-bezier(.2,.8,.2,1)}
+.rv.in{opacity:1;transform:none}
+.grid .rv:nth-child(3n+2),.plans .rv:nth-child(4n+2){transition-delay:.08s}
+.grid .rv:nth-child(3n),.plans .rv:nth-child(4n+3){transition-delay:.16s}
+.plans .rv:nth-child(4n){transition-delay:.24s}
+
+/* shapes */
+.shapes{position:absolute;left:72.5%;bottom:34px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:12px;z-index:3}
+.sh-l{display:flex;align-items:center;gap:10px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.sh-l i{width:20px;height:20px;border-radius:50%;border:1px solid rgba(255,255,255,.25);position:relative}
+.sh-l i::after{content:"";position:absolute;inset:6px;border-radius:50%;background:#fff;animation:ping 2s infinite}
+.sh-b{display:flex;gap:2px;padding:4px;border-radius:999px;border:1px solid var(--line);background:rgba(10,10,14,.55);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.sh-b button{height:32px;padding:0 14px;border-radius:999px;border:0;background:none;cursor:pointer;font-size:12.5px;color:#bdbdc8;white-space:nowrap;transition:background .3s,color .3s}
+.sh-b button:hover{color:#fff}
+.sh-b button.on{background:#fff;color:#0a0a0f}
+/* loader */
+#loader{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;transition:opacity .9s ease,visibility .9s}
+#loader.done{opacity:0;visibility:hidden}
+#loader .ld{width:var(--ls,180px);height:var(--ls,180px);overflow:visible}
+#loader circle{stroke-dasharray:34;stroke-dashoffset:34;animation:draw 1.1s cubic-bezier(.6,0,.2,1) forwards}
+#loader circle:nth-child(2){animation-delay:.09s}#loader circle:nth-child(3){animation-delay:.18s}#loader circle:nth-child(4){animation-delay:.27s}#loader circle:nth-child(5){animation-delay:.36s}#loader circle:nth-child(6){animation-delay:.45s}
+#loader .lname{position:absolute;top:calc(50% + var(--ls,180px)/2 + 26px);font-size:13px;letter-spacing:.42em;padding-left:.42em;text-transform:uppercase;color:#cfcfd8;opacity:0;animation:fi .8s ease .7s forwards}
+#loader.done .lname{opacity:0}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes pop{to{transform:scale(1)}}
+body.loading{overflow:hidden}
+body.loading .hero h1 .w span,body.loading .fade-in{animation-play-state:paused}
+/* sound */
+.right{display:flex;align-items:center;gap:14px}
+.snd{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.03);display:flex;align-items:center;justify-content:center;gap:2.5px;cursor:pointer;transition:border-color .3s,background .3s}
+.snd:hover{border-color:rgba(255,255,255,.25)}
+.snd i{display:block;width:2px;height:4px;background:#fff;border-radius:2px;opacity:.55;transition:height .3s,opacity .3s}
+.snd.on{border-color:rgba(124,92,255,.6);background:rgba(124,92,255,.12)}
+.snd.on i{opacity:1;animation:eq 1.1s ease-in-out infinite}
+.snd.on i:nth-child(2){animation-delay:-.35s}.snd.on i:nth-child(3){animation-delay:-.7s}.snd.on i:nth-child(4){animation-delay:-.15s}
+@keyframes eq{0%,100%{height:4px}50%{height:14px}}
+
+/* mobile */
+@media (max-width:900px){
+  .links{display:none}
+  .links.open{display:flex;position:fixed;top:70px;left:16px;right:16px;flex-direction:column;gap:20px;padding:26px;border-radius:20px;background:rgba(10,10,14,.92);backdrop-filter:blur(16px);border:1px solid var(--line)}
+  .burger{display:grid}
+  .hero .wrap,.how .wrap{grid-template-columns:1fr}
+  .how .col{grid-column:1}
+  .hero{justify-content:flex-end;padding-bottom:90px}
+  .hero-txt{max-width:none}
+  .hero p{font-size:16px}
+  .shapes{position:static;transform:none;align-items:flex-start;margin-top:26px;width:100%}
+  .sh-b{max-width:100%;overflow-x:auto;scrollbar-width:none}
+  .scroll{display:none}
+  .grid{grid-template-columns:1fr 1fr}
+  .plans{grid-template-columns:1fr 1fr}
+}
+@media (max-width:600px){
+  section{padding:100px 18px}
+  .hero{padding-bottom:30px}
+  .hero h1{font-size:40px}
+  .hero .eyebrow{margin-top:22px;font-size:10.5px}
+  .hero p{font-size:15px}
+  .cta-row{margin-top:22px;gap:8px}
+  .cta-row .btn{padding:0 15px;font-size:11.5px}
+  .shapes{margin-top:20px}
+  .sh-l{display:none}
+  .grid,.plans{grid-template-columns:1fr}
+  .scroll{display:none}
+  .form{flex-direction:column;border-radius:22px}
+  .form input{height:46px}
+  footer{flex-direction:column}
+}
+@media (prefers-reduced-motion:reduce){
+  .hero h1 .w span,.fade-in{animation:none;transform:none;opacity:1}
+  .rv{transition:none;opacity:1;transform:none}
+  #loader circle,#loader .lname{animation:none;stroke-dashoffset:0;transform:none;opacity:1}
+}
+</style>
 </head>
-<body>
+<body class="loading">
+<div id="loader" aria-hidden="true">
+  <svg class="ld" viewBox="1 1 30 30"><defs><linearGradient id="lg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9B83FF"/><stop offset=".55" stop-color="#5B8CFF"/><stop offset="1" stop-color="#F5A524"/></linearGradient></defs><g fill="none" stroke="url(#lg2)" stroke-width=".7" stroke-linecap="round"><circle cx="16.00" cy="8.00" r="5.3"/><circle cx="22.93" cy="12.00" r="5.3"/><circle cx="22.93" cy="20.00" r="5.3"/><circle cx="16.00" cy="24.00" r="5.3"/><circle cx="9.07" cy="20.00" r="5.3"/><circle cx="9.07" cy="12.00" r="5.3"/></g></svg>
+  <div class="lname">Llink</div>
+</div>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div class="veil"></div>
 
-    <header>
-        <h1>Kayembe Motaz</h1>
-        <p>L'excellence automobile à votre portée</p>
-        <div class="contact-badge">+255 699 529 930</div>
-    </header>
+<header class="nav" id="nav">
+  <a class="logo" href="#top" aria-label="Llink IA, accueil">
+    <svg viewBox="1 1 30 30" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9B83FF"/><stop offset=".55" stop-color="#5B8CFF"/><stop offset="1" stop-color="#F5A524"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="1.6"><circle cx="16.00" cy="8.00" r="5.3"/><circle cx="22.93" cy="12.00" r="5.3"/><circle cx="22.93" cy="20.00" r="5.3"/><circle cx="16.00" cy="24.00" r="5.3"/><circle cx="9.07" cy="20.00" r="5.3"/><circle cx="9.07" cy="12.00" r="5.3"/></g></svg>
+    Llink
+  </a>
+  <div class="right">
+  <nav class="links" id="links">
+    <a href="#how">Produit</a>
+    <a href="#features">Fonctions</a>
+    <a href="#pricing">Tarifs</a>
+    <a class="btn" href="#join">Demander l'accès</a>
+  </nav>
+  <button class="snd" id="snd" aria-pressed="false" aria-label="Activer le son" title="Son"><i></i><i></i><i></i><i></i></button>
+  <button class="burger" id="burger" aria-label="Menu"><span></span></button>
+  </div>
+</header>
 
-    <main>
-        <!-- MOTEUR DE RECHERCHE -->
-        <section class="search-container">
-            <h2>Trouvez votre véhicule idéal</h2>
-            <div class="filters">
-                <div class="filter-group">
-                    <label for="filter-brand">Marque</label>
-                    <select id="filter-brand">
-                        <option value="">Toutes les marques</option>
-                        <option value="Toyota">Toyota</option>
-                        <option value="Mercedes">Mercedes</option>
-                        <option value="BMW">BMW</option>
-                        <option value="Nissan">Nissan</option>
-                        <option value="Volwagen">Volwagen</option>
-                        <option value="Suzuru">Suzuru</option>
-                        <option value="EICHER">EICHER</option>
-                        <option value="Mitsubish">Mitsubish</option>
-                        <option value="CWOH">CWOH</option>
-                        <option value="Fuso">Fuso</option>
-                    </select>
-                </div>
-                <div class="filter-group">
-                    <label for="filter-type">Type de véhicule</label>
-                    <select id="filter-type">
-                        <option value="">Tous les types</option>
-                        <option value="Berline">Berline</option>
-                        <option value="SUV">Jeep / SUV</option>
-                        <option value="Bus">Bus</option>
-                        <option value="Pick up">Pick up</option>
-                        <option value="Jeep">Jeep</option>
-                        <option value="Camion">Camion</option>
-                    </select>
-                </div>
-                <div class="filter-group">
-                    <label for="filter-max-price">Budget Maximum ($)</label>
-                    <input type="number" id="filter-max-price" placeholder="Ex: 5000">
-                </div>
-                <div class="filter-group">
-                    <label for="filter-color">Couleur</label>
-                    <select id="filter-color">
-                        <option value="">Toutes les couleurs</option>
-                        <option value="Noir">Noir</option>
-                        <option value="Blanc">Blanc</option>
-                        <option value="Gris">Gris</option>
-                        <option value="Bleu">Bleu</option>
-                        <option value="Rouge">Rouge</option>
-                        <option value="Vert">Vert</option>
-                        <option value="Jaune">Jaune</option>
-                        <option value="Chocolat">Chocolat</option>
-                        <option value="Rose">Rose</option>
-                        <option value="Argent">Argent</option>
-                    </select>
-                </div>
-            </div>
-            <div class="search-actions">
-                <button class="btn btn-secondary" onclick="resetFilters()">Réinitialiser</button>
-                <button class="btn btn-primary" onclick="filterCars()">Lancer la recherche</button>
-            </div>
-        </section>
-
-        <!-- LISTE DES RESULTATS -->
-        <section class="results-container">
-            <div class="results-header">
-                <h3 id="result-count">Toutes nos voitures (2)</h3>
-            </div>
-            <div class="car-grid" id="car-list">
-                <!-- Les voitures seront injectées ici par Javascript -->
-            </div>
-        </section>
-    </main>
-
-    <!-- MODAL POUR LES IMAGES -->
-    <div class="modal" id="image-modal" onclick="closeModal()">
-        <span class="modal-close">&times;</span>
-        <img id="modal-img" src="" alt="Zoom" onclick="event.stopPropagation()">
+<main id="top">
+  <section class="hero" id="hero" data-k="hero">
+    <div class="wrap">
+      <div class="hero-txt">
+        <h1><span class="w"><span>Un cerveau</span></span><span class="w"><span>pour toute</span></span><span class="w"><span>l'équipe.</span></span></h1>
+        <div class="eyebrow fade-in d1">Arrêtez de chercher. Commencez à savoir.</div>
+        <p class="fade-in d2">Llink relie vos fichiers, vos messages et vos outils dans une seule intelligence. Posez une question, retrouvez un document, une décision ou la bonne personne, en quelques secondes.</p>
+        <div class="cta-row fade-in d3">
+          <a class="btn" href="#join">Demander l'accès</a>
+          <a class="btn ghost" href="#how">Comment ça marche</a>
+        </div>
+      </div>
     </div>
+    <div class="shapes fade-in d4" role="group" aria-label="Changer la forme">
+      <span class="sh-l"><i></i>Touchez · Transformez</span>
+      <div class="sh-b">
+        <button data-s="brain" class="on" aria-pressed="true">Cerveau</button>
+        <button data-s="sphere" aria-pressed="false">Sphère</button>
+        <button data-s="galaxy" aria-pressed="false">Galaxie</button>
+        <button data-s="dna" aria-pressed="false">ADN</button>
+        <button data-s="logo" aria-pressed="false">Logo</button>
+      </div>
+    </div>
+    <div class="scroll"></div>
+  </section>
 
-    <script>
-        // LA BASE DE DONNÉES (Tu ajouteras les autres ici)
-        const carsData = [
-            {
-                id: 20,
-                brand: "Toyota",
-                model: "Land Cruiser Prado J120",
-                type: "SUV",
-                price: 10000,
-                color: "Gris",
-                year: 2008,
-                transmission: "Automatic",
-                fuel: "Diesel",
-                images: [
-                    "./20/1.jpg",
-                    "./20/2.jpg",
-                    "./20/3.jpg"
-                ]
-            },
-            {
-                id: 2,
-                brand: "Toyato",
-                model: "Land Cruiser Prado",
-                type: "SUV",
-                price: 3000,
-                color: "Blanc",
-                year: 2001,
-                transmission: "Automatic",
-                fuel: "Diesel",
-                images: [
-                    "./2/1.jpg",
-                    "./2/2.jpg",
-                    "./2/3.jpg",
-                    "./2/4.jpg"
-                ]
-            },
-            {
-                id: 1,
-                brand: "Toyota",
-                model: "Land Cruiser TX J150",
-                type: "SUV",
-                price: 18000,
-                color: "Gris",
-                year: 2012,
-                transmission: "Manuelle",
-                fuel: "Diesel",
-                images: [
-                    "./1/1.jpg",
-                    "./1/2.jpg",
-                    "./1/3.jpg",
-                    "./1/4.jpg"
-                ]
-            },
-            {
-                id: 3,
-                brand: "Volkswagen",
-                model: "Amarok",
-                type: "Pick up",
-                price: 48000,
-                color: "Noir",
-                year: 2024,
-                transmission: "Automatic",
-                fuel: "Fuel Diesel",
-                images: [
-                    "./3/1.png",
-                    "./3/2.png",
-                    "./3/3.png",
-                    "./3/4.png"
-                ]
-            },
-            {
-                id: 4,
-                brand: "Suzuki",
-                model: "Jimmy",
-                type: "Jeep",
-                price: 23000,
-                color: "Rouge",
-                year: 2024,
-                transmission: "Automatic",
-                fuel: "Essence",
-                images: [
-                    "./4/1.png",
-                    "./4/2.png",
-                    "./4/3.png",
-                    "./4/4.png"
-                ]
-            },
-            {
-                id: 5,
-                brand: "EICHER",
-                model: "Pro 3015",
-                type: "Camion",
-                price: 25000,
-                color: "Blanc",
-                year: 2022,
-                transmission: "Automatic",
-                fuel: "Diesel",
-                images: [
-                    "./5/1.png",
-                    "./5/2.png",
-                    "./5/3.png"
-                ]
-            },
-            {
-                id: 6,
-                brand: "Toyota",
-                model: "Harrie",
-                type: "SUV",
-                price: 33000,
-                color: "Noir",
-                year: 2020,
-                transmission: "Automatic",
-                fuel: "Essence",
-                images: [
-                    "./6/1.png",
-                    "./6/2.png",
-                    "./6/3.png",
-                    "./6/4.png"
-                ]
-            },
-            {
-                id: 7,
-                brand: "Toyota",
-                model: "Prado TX",
-                type: "SUV",
-                price: 31000,
-                color: "Noir",
-                year: 2015,
-                transmission: "Automatic",
-                fuel: "Fuel Diesel",
-                images: [
-                    "./7/1.png"
-                ]
-            },
-            {
-                id: 8,
-                brand: "BMW",
-                model: " ",
-                type: "Berline",
-                price: 4000,
-                color: "Blanc",
-                year: 2008,
-                transmission: "Automatic",
-                fuel: "Essence",
-                images: [
-                    "./8/1.png",
-                    "./8/2.png",
-                    "./8/3.png"
-                ]
-            },
-            {
-                id: 9,
-                brand: "Howo",
-                model: " ",
-                type: "Camion",
-                price: 25000,
-                color: "Blanc",
-                year: 2015,
-                transmission: "Automatic",
-                fuel: "Diesel",
-                images: [
-                    "./9/1.png",
-                    "./9/2.png",
-                    "./9/3.png",
-                    "./9/4.png"
-                ]
-            },
-            {
-                id: 10,
-                brand: "Toyota",
-                model: "Prado TX",
-                type: "SUV",
-                price: 17000,
-                color: "Blanc",
-                year: 2005,
-                transmission: "Automatic",
-                fuel: "Fuel Petrol",
-                images: [
-                    "./10/1.png",
-                    "./10/2.png",
-                    "./10/3.png",
-                    "./10/4.png"
-                ]
-            },
-            {
-                id: 11,
-                brand: "Mitsubishi",
-                model: "Canter Chassis-C abine",
-                type: "Camion",
-                price: 12000,
-                color: "Bleu",
-                year: 2015,
-                transmission: "Automatic",
-                fuel: "Essence",
-                images: [
-                    "./11/1.png",
-                    "./11/2.png",
-                    "./11/3.png",
-                    "./11/4.png"
-                ]
-            },
-            {
-                id: 12,
-                brand: "Toyota",
-                model: "NOAH SHAPE(DND)",
-                type: "Monopace",
-                price: 8500,
-                color: "Noir",
-                year: 2005,
-                transmission: "Automatic",
-                fuel: "Essence",
-                images: [
-                    "./12/1.png",
-                    "./12/2.png",
-                    "./12/3.png",
-                    "./12/4.png"
-                ]
-            },
-            {
-                id: 13,
-                brand: "Toyota",
-                model: "Landecruiser Gx Standard",
-                type: "SUV",
-                price: 43000,
-                color: "Noir",
-                year: 2015,
-                transmission: "Automatic",
-                fuel: "Essence",
-                images: [
-                    "./13/1.png",
-                    "./13/2.png",
-                    "./13/3.png",
-                    "./13/4.png"
-                ]
-            },
-            {
-                id: 14,
-                brand: "Fuso",
-                model: "LONG BASE:CEY",
-                type: "Camion",
-                price: 17000,
-                color: "Vert",
-                year: 2015,
-                transmission: "Manuel",
-                fuel: "Diesel",
-                images: [
-                    "./14/1.png",
-                    "./14/2.png",
-                    "./14/3.png",
-                    "./14/4.png"
-                ]
-            },
-            {
-                id: 15,
-                brand: "Fuso",
-                model: "Canter 2020",
-                type: "Camion",
-                price: 18000,
-                color: "Jaune",
-                year: 2020,
-                transmission: "Automatic",
-                fuel: "Essence",
-                images: [
-                    "./15/1.png",
-                    "./15/2.png",
-                    "./15/3.png",
-                    "./15/4.png"
-                ]
-            },
-            {
-                id: 16,
-                brand: "Toyota",
-                model: "Landcruiser",
-                type: "SUV",
-                price: 32000,
-                color: "Noir",
-                year: 2015,
-                transmission: "Automatic",
-                fuel: "Diesel",
-                images: [
-                    "./16/1.png",
-                    "./16/2.png",
-                    "./16/3.png",
-                    "./16/4.png"
-                ]
-            },
-            {
-                id: 17,
-                brand: "Toyota",
-                model: "Probox",
-                type: "Break",
-                price: 7500,
-                color: "Gris",
-                year: 2015,
-                transmission: "Automatic",
-                fuel: "Essence",
-                images: [
-                    "./17/1.png",
-                    "./17/2.png",
-                    "./17/3.png",
-                    "./17/4.png"
-                ]
-            },
-            {
-                id: 18,
-                brand: "Toyota",
-                model: "Hilux",
-                type: "Pick up",
-                price: 9000,
-                color: "Chocolat",
-                year: 2015,
-                transmission: "Automatic",
-                fuel: "Essence",
-                images: [
-                    "./18/1.png",
-                    "./18/2.png",
-                    "./18/3.png",
-                    "./18/4.png"
-                ]
-            },
-            {
-                id: 19,
-                brand: "Fuso",
-                model: "Longbase mninga",
-                type: "Camion",
-                price: 17000,
-                color: "Bleu",
-                year: 2015,
-                transmission: "Automatic",
-                fuel: "Diesel",
-                images: [
-                    "./19/1.png",
-                    "./19/2.png",
-                    "./19/3.png",
-                    "./19/4.png"
-                ]
-            },
-            {
-                id: 21,
-                brand: "Toyota",
-                model: "Hilux",
-                type: "Pick up",
-                price: 9000,
-                color: "Vert",
-                year: 2000,
-                transmission: "Automatic",
-                fuel: "Diesel",
-                images: [
-                    "./21/1.png",
-                    "./21/2.png",
-                    "./21/3.png",
-                    "./21/4.png"
-                ]
-            },
-            {
-                id: 22,
-                brand: "Fuso",
-                model: "Long",
-                type: "Camion",
-                price: 18000,
-                color: "Rose",
-                year: 2015,
-                transmission: "Automatic",
-                fuel: "Essence",
-                images: [
-                    "./22/1.png",
-                    "./22/2.png",
-                    "./22/3.png",
-                    "./22/4.png"
-                ]
-            },
-            {
-                id: 23,
-                brand: "Suzuki",
-                model: "Baleno",
-                type: "Berline",
-                price: 4000,
-                color: "Argent",
-                year: 2000,
-                transmission: "Automatic",
-                fuel: "Essence",
-                images: [
-                    "./23/1.png",
-                    "./23/2.png",
-                    "./23/3.png"
-                ]
-            },
-            {
-                id: 24,
-                brand: "Mitsubishi Fuso",
-                model: "Canter",
-                type: "Chassis Camion 4T",
-                price: 28000,
-                color: "Blanc",
-                year: 2016,
-                transmission: "Manuelle",
-                fuel: "Diesel",
-                images: [
-                    "./24/1.jpg",
-                    "./24/2.jpg",
-                    "./24/3.jpg",
-                    "./24/4.jpg"
-                ]
-            },
-            {
-                id: 25,
-                brand: "Toyota",
-                model: "Harrier XU80/Venza",
-                type: "SUV",
-                price: 38000,
-                color: "Noir",
-                year: 2022,
-                transmission: "Automatic",
-                fuel: "Essence",
-                images: [
-                    "./25/1.jpg",
-                    "./25/2.jpg",
-                    "./25/3.jpg",
-                    "./25/4.jpg"
-                ]
-            },
-            {
-                id: 26,
-                brand: "Toyota",
-                model: "Land Cruiser 300 ZX",
-                type: "SUV",
-                price: 6000,
-                color: "Blanc",
-                year: 2023,
-                transmission: "Automatic",
-                fuel: "Essence",
-                images: [
-                    "./26/1.jpg",
-                    "./26/2.jpg",
-                    "./26/3.jpg",
-                    "./26/4.jpg"
-                ]
-            },
-            {
-                id: 27,
-                brand: "Toyota",
-                model: "Carina Ti/Premio T210",
-                type: "Berline",
-                price: 10000,
-                color: "Blanc",
-                year: 2000,
-                transmission: "Automatic",
-                fuel: "Essence",
-                images: [
-                    "./27/1.jpg",
-                    "./27/2.jpg",
-                    "./27/3.jpg",
-                    "./27/4.jpg"
-                ]
-            }
-        ];
+  <section class="how" id="how" data-k="how">
+    <div class="wrap">
+      <div class="col">
+        <div class="eyebrow rv">Comment ça marche</div>
+        <h2 class="rv" style="margin-top:14px">Tout ce que votre équipe sait, enfin connecté.</h2>
+        <div class="steps">
+          <div class="step rv"><b>01</b><div><h3>Connectez</h3><p>Vos fichiers, vos discussions et vos outils rejoignent Llink en quelques clics. Rien à réorganiser.</p></div></div>
+          <div class="step rv"><b>02</b><div><h3>Demandez</h3><p>Posez vos questions comme à un collègue, dans votre langue. Llink comprend le contexte et cite ses sources.</p></div></div>
+          <div class="step rv"><b>03</b><div><h3>Agissez</h3><p>Modifiez le document trouvé dans l'éditeur intégré, épinglez la réponse, partagez-la avec l'équipe.</p></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-        const carListElement = document.getElementById('car-list');
-        const resultCountElement = document.getElementById('result-count');
+  <section class="features" id="features" data-k="features">
+    <div class="wrap">
+      <span class="eyebrow rv">Fonctions</span>
+      <h2 class="rv">Chaque idée trouve sa connexion.</h2>
+      <p class="sub rv">Comme des neurones, chaque fichier et chaque message se relie aux autres. Llink fait les liens à votre place.</p>
+      <div class="grid">
+        <div class="card rv"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#9B83FF" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></div><h3>Recherche universelle</h3><p>Une seule question pour fouiller tous vos documents, messages et outils en même temps.</p></div>
+        <div class="card rv"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#F5A524" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></div><h3>Éditeur intégré</h3><p>Ouvrez et modifiez vos fichiers Word, Excel, PDF ou code sans quitter la conversation.</p></div>
+        <div class="card rv"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#5B8CFF" stroke-width="1.7" stroke-linecap="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="3"/></svg></div><h3>Modes de réflexion</h3><p>Du mode rapide au raisonnement approfondi, choisissez la puissance adaptée à chaque question.</p></div>
+        <div class="card rv"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#FF7AB6" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.6 2.6 14.4 0 17M12 3.5c-2.6 2.6-2.6 14.4 0 17"/></svg></div><h3>Multilingue</h3><p>Français, anglais, swahili, lingala… Llink répond dans la langue de chacun.</p></div>
+        <div class="card rv"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#4FD1C5" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 6 4 3H6l4-3z"/><path d="M12 13v7"/></svg></div><h3>Épingler et partager</h3><p>Gardez les meilleures réponses à portée de main et partagez-les en un geste.</p></div>
+        <div class="card rv"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#E5E5EA" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>Privé par défaut</h3><p>Vos données restent les vôtres. Chacun ne voit que ce qu'il a le droit de voir.</p></div>
+      </div>
+    </div>
+  </section>
 
-        // Fonction pour afficher les voitures
-        function renderCars(cars) {
-            carListElement.innerHTML = '';
-            
-            if (cars.length === 0) {
-                carListElement.innerHTML = `<div class="no-results">Aucun véhicule ne correspond à vos critères. Essayez de modifier vos filtres.</div>`;
-                resultCountElement.textContent = "Aucun résultat";
-                return;
-            }
+  <section class="pricing" id="pricing" data-k="pricing">
+    <div class="wrap">
+      <span class="eyebrow rv">Tarifs</span>
+      <h2 class="rv">Payez la réflexion dont vous avez besoin.</h2>
+      <p class="sub rv">Des crédits simples, sans engagement. Plus vous en prenez, plus les modes de réflexion se débloquent.</p>
+      <div class="plans">
+        <div class="card plan rv"><div class="tier"><i style="background:#C98A5A"></i>Bronze</div><div class="price">5 $<small>/ mois</small></div><div class="credits">500 crédits</div><ul><li>Mode rapide</li><li>Recherche dans vos fichiers</li><li>1 utilisateur</li></ul><a class="btn ghost" href="#join">Choisir</a></div>
+        <div class="card plan rv"><div class="tier"><i style="background:#C9CED6"></i>Silver</div><div class="price">12 $<small>/ mois</small></div><div class="credits">1 500 crédits</div><ul><li>Mode rapide et standard</li><li>Éditeur intégré</li><li>Jusqu'à 3 utilisateurs</li></ul><a class="btn ghost" href="#join">Choisir</a></div>
+        <div class="card plan best rv"><span class="badge">Populaire</span><div class="tier"><i style="background:#F5C542"></i>Gold</div><div class="price">25 $<small>/ mois</small></div><div class="credits">4 000 crédits</div><ul><li>Réflexion approfondie</li><li>Tous les outils connectés</li><li>Jusqu'à 10 utilisateurs</li></ul><a class="btn" href="#join">Choisir Gold</a></div>
+        <div class="card plan rv"><div class="tier"><i style="background:linear-gradient(135deg,#9BE7FF,#9B83FF)"></i>Diamant</div><div class="price">49 $<small>/ mois</small></div><div class="credits">10 000 crédits</div><ul><li>Tous les modes de réflexion</li><li>Support prioritaire</li><li>Utilisateurs illimités</li></ul><a class="btn ghost" href="#join">Choisir</a></div>
+      </div>
+      <p class="note rv">Formules journalières et semestrielles disponibles dans l'application.</p>
+    </div>
+  </section>
 
-            resultCountElement.textContent = `${cars.length} véhicule(s) trouvé(s)`;
+  <section class="final" id="join" data-k="final">
+    <div class="wrap">
+      <span class="eyebrow rv">Accès anticipé</span>
+      <h2 class="rv">Prêt à penser en équipe&nbsp;?</h2>
+      <p class="rv">Laissez votre e-mail, on vous ouvre l'accès dès qu'une place se libère.</p>
+      <form class="form rv" id="form"><input type="email" required placeholder="vous@entreprise.com" aria-label="Adresse e-mail"><button class="btn" type="submit">Demander l'accès</button></form>
+      <div class="ok" id="ok" aria-live="polite"></div>
+    </div>
+  </section>
+</main>
 
-            cars.forEach(car => {
-                // Génération des balises <img> pour chaque photo de la voiture
-                const imagesHTML = car.images.map(imgSrc => 
-                    `<img src="${imgSrc}" alt="${car.brand} ${car.model}" onclick="openModal('${imgSrc}')">`
-                ).join('');
+<footer>
+  <span>© 2026 Llink IA · Crypt Enterprise</span>
+  <nav><a href="#how">Produit</a><a href="#pricing">Tarifs</a><a href="#join">Contact</a></nav>
+</footer>
 
-                const carHTML = `
-                    <div class="car-card">
-                        <div class="car-images no-scrollbar">
-                            ${imagesHTML}
-                        </div>
-                        <div class="car-info">
-                            <div class="car-title">${car.brand} ${car.model}</div>
-                            <div class="car-price">${car.price.toLocaleString()} $</div>
-                            <div class="car-specs">
-                                <span><strong>Type:</strong> ${car.type}</span>
-                                <span><strong>Couleur:</strong> ${car.color}</span>
-                                <span><strong>Année:</strong> ${car.year}</span>
-                                <span><strong>Boîte:</strong> ${car.transmission}</span>
-                                <span style="grid-column: 1 / -1"><strong>Carburant:</strong> ${car.fuel}</span>
-                            </div>
-                        </div>
-                    </div>
-                `;
-                carListElement.innerHTML += carHTML;
-            });
-        }
+<script>
+(() => {
+/* ================= UI ================= */
+const nav = document.getElementById('nav');
+addEventListener('scroll', () => nav.classList.toggle('scrolled', scrollY > 30), {passive:true});
+const links = document.getElementById('links');
+document.getElementById('burger').onclick = () => links.classList.toggle('open');
+links.querySelectorAll('a').forEach(a => a.addEventListener('click', () => links.classList.remove('open')));
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), {threshold:.15});
+document.querySelectorAll('.rv').forEach(el => io.observe(el));
+document.querySelectorAll('.card').forEach(c => c.addEventListener('pointermove', e => {
+  const r = c.getBoundingClientRect(); c.style.setProperty('--x', (e.clientX - r.left) + 'px'); c.style.setProperty('--y', (e.clientY - r.top) + 'px');
+}));
+document.getElementById('form').addEventListener('submit', e => {
+  e.preventDefault(); document.getElementById('ok').textContent = "Merci ! Vous êtes sur la liste. On vous écrit très vite."; e.target.reset();
+});
 
-        // Fonction de filtrage (Le coeur du moteur de recherche)
-        function filterCars() {
-            const brand = document.getElementById('filter-brand').value;
-            const type = document.getElementById('filter-type').value;
-            const maxPrice = document.getElementById('filter-max-price').value;
-            const color = document.getElementById('filter-color').value;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const R = Math.random, ss = (a,b,x) => { const t = Math.min(1, Math.max(0, (x-a)/(b-a))); return t*t*(3-2*t); };
 
-            const filteredCars = carsData.filter(car => {
-                // Si le filtre est vide, ça passe (true). Sinon, ça doit correspondre.
-                const matchBrand = brand === "" || car.brand === brand;
-                const matchType = type === "" || car.type === type;
-                const matchPrice = maxPrice === "" || car.price <= parseInt(maxPrice);
-                const matchColor = color === "" || car.color === color;
+/* ================= Sound (generated live, no files) ================= */
+const Snd = (() => {
+  let ctx, master, verb, on = false;
+  const btn = document.getElementById('snd');
+  function impulse() {
+    const len = ctx.sampleRate * 3, b = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/len, 3.2); }
+    return b;
+  }
+  function init() {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain(); master.gain.value = 0;
+    const comp = ctx.createDynamicsCompressor(); master.connect(comp); comp.connect(ctx.destination);
+    verb = ctx.createConvolver(); verb.buffer = impulse();
+    const vg = ctx.createGain(); vg.gain.value = .6; verb.connect(vg); vg.connect(master);
+    // ambient pad: soft drone that slowly breathes
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 650; lp.Q.value = .6;
+    const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = .06; lg.gain.value = 300; lfo.connect(lg); lg.connect(lp.frequency); lfo.start();
+    const pg = ctx.createGain(); pg.gain.value = .045; lp.connect(pg); pg.connect(master); pg.connect(verb);
+    [[55,'sine',0,.6],[110,'sine',0,.5],[164.81,'sine',4,.35],[220,'triangle',-5,.18],[329.63,'sine',6,.18]].forEach(([f,type,det,vol]) => {
+      const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det;
+      const g = ctx.createGain(); g.gain.value = vol;
+      const l = ctx.createOscillator(), lgg = ctx.createGain(); l.frequency.value = .03 + Math.random()*.05; lgg.gain.value = vol*.5; l.connect(lgg); lgg.connect(g.gain); l.start();
+      o.connect(g); g.connect(lp); o.start();
+    });
+  }
+  const NOTES = [220,261.63,293.66,329.63,392,440,523.25,587.33,659.25,783.99,880,1046.5];
+  function tone(f, t, vol, dur, type='sine') {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g); g.connect(master); g.connect(verb); o.start(t); o.stop(t + dur + .05);
+  }
+  function pluck(y = 0, vol = 1) {
+    if (!on) return; const t = ctx.currentTime;
+    const idx = Math.max(0, Math.min(NOTES.length-1, Math.round((y*.5+.5)*(NOTES.length-1) + (Math.random()*2-1)*1.5)));
+    tone(NOTES[idx], t, .045*vol, 1.4); tone(NOTES[idx]*2, t, .012*vol, .8, 'triangle');
+  }
+  function bloom() {
+    if (!on) return; const t = ctx.currentTime;
+    [110,220,329.63,440,659.25].forEach((f,i) => tone(f, t + i*.03, i ? .028 : .05, 2.6, i ? 'sine' : 'triangle'));
+  }
+  function chime() {
+    if (!on) return; const t = ctx.currentTime;
+    [523.25,659.25,783.99,1046.5,1318.5].forEach((f,i) => tone(f, t + i*.11, .03, 2.2));
+  }
+  function set(v) {
+    on = v; if (on && !ctx) init();
+    if (ctx) { ctx.resume(); master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(on ? .9 : 0, ctx.currentTime, .4); }
+    btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on); btn.setAttribute('aria-label', on ? 'Couper le son' : 'Activer le son');
+    try { localStorage.setItem('llink-sound', on ? '1' : '0'); } catch (e) {}
+  }
+  btn.addEventListener('click', () => set(!on));
+  let want = false; try { want = localStorage.getItem('llink-sound') === '1'; } catch (e) {}
+  if (want) addEventListener('pointerdown', e => { if (!on && !e.target.closest('#snd')) set(true); }, {once:true});
+  return {pluck, bloom, chime, get on() { return on; }};
+})();
 
-                return matchBrand && matchType && matchPrice && matchColor;
-            });
+/* ================= Loader ================= */
+const loader = document.getElementById('loader');
+const T_LOAD = reduce ? .3 : 1.9;            // seconds the drawn logo stays on screen
+const CENTER = {x:0, y:0, s:.3, sp:0, dim:1, w0:1, w1:0, w2:0, w3:0};
+let loaderDone = false;
+function finishLoader() { if (loaderDone) return; loaderDone = true; loader.classList.add('done'); document.body.classList.remove('loading'); }
 
-            renderCars(filteredCars);
-        }
+/* ================= Brain ================= */
+const canvas = document.getElementById('gl');
+const gl = canvas.getContext('webgl2', {antialias:false, alpha:false, premultipliedAlpha:false});
+if (!gl) {
+  canvas.style.background = 'radial-gradient(40% 50% at 70% 50%,rgba(124,92,255,.35),transparent 70%),radial-gradient(30% 35% at 72% 62%,rgba(245,165,36,.25),transparent 70%)';
+  setTimeout(finishLoader, T_LOAD*1000); return;
+}
 
-        function resetFilters() {
-            document.getElementById('filter-brand').value = "";
-            document.getElementById('filter-type').value = "";
-            document.getElementById('filter-max-price').value = "";
-            document.getElementById('filter-color').value = "";
-            renderCars(carsData); // Réaffiche tout
-        }
+function hash(x,y,z){const h=Math.sin(x*127.1+y*311.7+z*74.7)*43758.5453;return h-Math.floor(h)}
+function vnoise(x,y,z){
+  const xi=Math.floor(x),yi=Math.floor(y),zi=Math.floor(z),xf=x-xi,yf=y-yi,zf=z-zi;
+  const u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf),w=zf*zf*(3-2*zf),L=(a,b,t)=>a+(b-a)*t;
+  return L(L(L(hash(xi,yi,zi),hash(xi+1,yi,zi),u),L(hash(xi,yi+1,zi),hash(xi+1,yi+1,zi),u),v),
+           L(L(hash(xi,yi,zi+1),hash(xi+1,yi,zi+1),u),L(hash(xi,yi+1,zi+1),hash(xi+1,yi+1,zi+1),u),v),w);
+}
+const fbm=(x,y,z)=>vnoise(x,y,z)*.62+vnoise(x*2.07+5.1,y*2.07,z*2.07)*.28+vnoise(x*4.3,y*4.3+3.3,z*4.3)*.1;
+function randDir(){const u=R()*2-1,t=R()*Math.PI*2,s=Math.sqrt(1-u*u);return [s*Math.cos(t),u,s*Math.sin(t)]}
 
-        // Gestion du modal d'image
-        const modal = document.getElementById('image-modal');
-        const modalImg = document.getElementById('modal-img');
+const mobile = innerWidth < 700;
+const NB = mobile ? 6500 : 11000, NA = mobile ? 160 : 320, N = NB + NA;
+const home=new Float32Array(N*3), norm=new Float32Array(N*3), seed=new Float32Array(N*4), col=new Float32Array(N*3), amb=new Float32Array(N);
+const PAL={silver:[.82,.84,.95],gold:[1,.74,.22],amber:[1,.55,.16],violet:[.58,.4,1],blue:[.36,.55,1],teal:[.3,.85,.85],pink:[1,.45,.72]};
+const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+function accent(c){const r=R();if(r<.10)return PAL.violet;if(r<.15)return PAL.blue;if(r<.19)return PAL.teal;if(r<.23)return PAL.pink;if(r<.30)return PAL.amber;return c}
 
-        function openModal(imgSrc) {
-            modalImg.src = imgSrc;
-            modal.style.display = "flex";
-        }
+let i=0;
+function put(p,n,c,a){home.set(p,i*3);norm.set(n,i*3);col.set(c,i*3);seed.set([R(),R(),R(),R()],i*4);amb[i]=a;i++}
+const nCb=Math.floor(NB*.80), nCe=Math.floor(NB*.13);
+while(i<nCb){
+  const d=randDir(), ax=1.2, ay=d[1]>0?.9:.6, az=.95;
+  const r=1/Math.sqrt((d[0]/ax)**2+(d[1]/ay)**2+(d[2]/az)**2);
+  let p=[d[0]*r,d[1]*r,d[2]*r];
+  if(p[1]<-.15 && p[0]<-.25) continue;
+  const n=fbm(p[0]*2.4+10,p[1]*2.4,p[2]*2.4)*2-1, a=Math.abs(n);
+  if(R()>ss(.03,.17,a)) continue;
+  const k=1+.05*ss(.1,.5,a)-Math.pow(R(),5)*.22;
+  p=p.map(v=>v*k);
+  const sgn=p[2]>=0?1:-1;
+  if(p[1]>.05 && Math.abs(p[2])<.035) continue;
+  p[2]+=sgn*.035; p[1]-=.1*Math.exp(-p[2]*p[2]/.012)*ss(0,.8,p[1]);
+  const g=ss(.15,-.65,p[1]);
+  let c=mix(PAL.silver,PAL.gold,g); c=mix(c,PAL.amber,g*ss(.2,1,p[0])*.5);
+  c=accent(c).map(v=>v*(.75+R()*.35));
+  const l=Math.hypot(...p); put(p,[p[0]/l,p[1]/l,p[2]/l],c,0);
+}
+const CC=[-.72,-.42,0];
+while(i<nCb+nCe){
+  const d=randDir(), p=[CC[0]+d[0]*.42,CC[1]+d[1]*.27,CC[2]+d[2]*.66];
+  if(p[0]>-.35 && p[1]>-.3) continue;
+  if(Math.abs(Math.sin(p[1]*55+p[0]*8))<.35 && R()<.85) continue;
+  put(p,d,accent(R()<.6?PAL.gold:PAL.amber).map(v=>v*(.7+R()*.35)),0);
+}
+while(i<NB){
+  const t=R(), a=R()*Math.PI*2, rr=.15*(1-t*.25), y=-.38-t*.85, x=-.28-t*.12, n=[Math.cos(a),0,Math.sin(a)];
+  put([x+n[0]*rr,y,n[2]*rr],n,mix(PAL.silver,PAL.violet,R()*.6).map(v=>v*(.55+R()*.3)),0);
+}
+while(i<N) put([(R()*2-1)*1.25,(R()*2-1)*1.1,R()],[0,0,0],accent(R()<.5?PAL.silver:PAL.gold).map(v=>v*(.35+R()*.35)),1);
 
-        function closeModal() {
-            modal.style.display = "none";
-        }
+// --- target shapes: 0 logo (six circles only), 1 sphere, 2 galaxy, 3 DNA
+const LR=.52, LC=.345;
+const TG=[0,1,2,3].map(()=>new Float32Array(N*3)), TC=[0,1,2,3].map(()=>new Float32Array(N*3));
+function logoColor(x,y){const t=Math.min(1,Math.max(0,(x-y)/1.73*.5+.5));return t<.55?mix(PAL.violet,PAL.blue,t/.55):mix(PAL.blue,PAL.gold,(t-.55)/.45)}
+const gauss=()=>{let u=0;while(!u)u=R();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*R())};
+const cX=Math.cos(1.05), sX=Math.sin(1.05);
+for(let j=0;j<NB;j++){
+  const br=v=>v*(.8+R()*.3);
+  { const c=Math.floor(R()*6),ca=Math.PI/2+c*Math.PI/3,a=R()*Math.PI*2,rr=LC+(R()-.5)*(R()<.9?.018:.12);
+    const x=LR*Math.cos(ca)+rr*Math.cos(a),y=LR*Math.sin(ca)+rr*Math.sin(a);
+    TG[0].set([x,y,(R()-.5)*.04],j*3);TC[0].set(logoColor(x,y).map(br),j*3); }
+  { let d=randDir(),r=.86;const q=R();
+    if(q<.2){const lat=(Math.floor(R()*7)-3)*.26,a=R()*Math.PI*2,cr=Math.sqrt(1-lat*lat);d=[cr*Math.cos(a),lat,cr*Math.sin(a)]}
+    else if(q<.28) r*=Math.cbrt(R())*.9;
+    r*=1+(R()-.5)*.025;
+    const g=d[1]*.5+.5;
+    TG[1].set(d.map(v=>v*r),j*3);TC[1].set(accent(g>.55?mix(PAL.blue,PAL.violet,(g-.55)/.45):mix(PAL.gold,PAL.blue,g/.55)).map(br),j*3); }
+  { let x,y,z,c;
+    if(R()<.18){const r=Math.abs(gauss())*.14,d=randDir();x=d[0]*r;y=d[1]*r*.6;z=d[2]*r;c=mix(PAL.gold,[1,1,1],R()*.6)}
+    else{const r=.12+Math.pow(R(),.8)*1.1,arm=Math.floor(R()*3),a=arm*2.094+r*3.4+gauss()*.28/(r*1.5+.4);
+      x=r*Math.cos(a);z=r*Math.sin(a);y=gauss()*.04*(1.2-r*.6);c=accent(r<.45?PAL.gold:(R()<.5?PAL.violet:PAL.blue))}
+    TG[2].set([x,y*cX-z*sX,y*sX+z*cX],j*3);TC[2].set(c.map(br),j*3); }
+  { const q=R(),h=R()*2-1,ph=h*Math.PI*2.4,rad=.36;let p,c;
+    if(q<.72){const sh=R()<.5?0:Math.PI,jt=()=>(R()-.5)*.05;p=[rad*Math.cos(ph+sh)+jt(),h*1.05+jt(),rad*Math.sin(ph+sh)+jt()];c=sh?PAL.violet:PAL.gold}
+    else{const k=Math.round((h*.5+.5)*26)/26*2-1,pk=k*Math.PI*2.4,u=R()*2-1;p=[rad*u*Math.cos(pk),k*1.05,rad*u*Math.sin(pk)];c=R()<.5?PAL.silver:PAL.teal}
+    TG[3].set(p,j*3);TC[3].set(accent(c).map(br),j*3); }
+}
 
-        // Affichage initial
-        renderCars(carsData);
-    </script>
+// --- neighbour pairs for the light connections
+const pairs=[];
+{
+  const cell=.09, grid=new Map(), key=(x,y,z)=>(x+40)*6400+(y+40)*80+(z+40);
+  const cellOf=j=>[Math.floor(home[j*3]/cell),Math.floor(home[j*3+1]/cell),Math.floor(home[j*3+2]/cell)];
+  for(let j=0;j<NB;j++){const k=key(...cellOf(j));let a=grid.get(k);if(!a)grid.set(k,a=[]);a.push(j)}
+  for(let j=0;j<NB;j+=2){
+    const [cx,cy,cz]=cellOf(j);let b1=-1,b2=-1,d1=cell*cell,d2=cell*cell;
+    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(let dz=-1;dz<=1;dz++){
+      const a=grid.get(key(cx+dx,cy+dy,cz+dz));if(!a)continue;
+      for(const k of a){if(k===j)continue;const ex=home[k*3]-home[j*3],ey=home[k*3+1]-home[j*3+1],ez=home[k*3+2]-home[j*3+2],dd=ex*ex+ey*ey+ez*ez;
+        if(dd<d1){d2=d1;b2=b1;d1=dd;b1=k}else if(dd<d2){d2=dd;b2=k}}
+    }
+    if(b1>=0)pairs.push(j,b1); if(b2>=0)pairs.push(j,b2);
+  }
+}
+
+// --- shaders (shared placement so particles and connections always move together)
+const COMMON=`#version 300 es
+precision highp float;
+layout(location=0) in vec3 aHome; layout(location=1) in vec3 aNorm; layout(location=2) in vec4 aSeed;
+layout(location=3) in vec3 aCol; layout(location=4) in float aAmb; layout(location=5) in vec3 aT1; layout(location=6) in vec3 aC1; layout(location=7) in vec3 aT2; layout(location=8) in vec3 aC2;
+layout(location=9) in vec3 aT3; layout(location=10) in vec3 aC3; layout(location=11) in vec3 aT4; layout(location=12) in vec3 aC4;
+uniform float uTime,uAspect,uScale,uSpread,uDim,uPx,uMouseStr,uShockT,uBurst;
+uniform vec4 uW;
+uniform vec2 uOffset,uMouse,uShock,uRot;
+mat3 rotY(float a){float c=cos(a),s=sin(a);return mat3(c,0.,-s, 0.,1.,0., s,0.,c);}
+mat3 rotX(float a){float c=cos(a),s=sin(a);return mat3(1.,0.,0., 0.,c,s, 0.,-s,c);}
+struct P{vec2 ndc;float persp,act,depth,f,ring,m,lw,dw;vec3 nrm,col;};
+P place(){
+  P o; float t=uTime; vec4 S=aSeed;
+  o.persp=1.;o.act=0.;o.depth=.5;o.nrm=aNorm;o.m=0.;o.lw=0.;o.dw=0.;o.col=aCol;
+  if(aAmb<.5){
+    float tot=uW.x+uW.y+uW.z+uW.w;
+    float m=smoothstep(S.x*.45,S.x*.45+.55,min(tot,1.)); o.m=m;
+    vec3 T=aHome, TCc=aCol; float lw=0., dw=0.;
+    if(tot>.001){
+      vec3 dna=rotY(t*.35)*aT4;
+      T=(uW.x*aT1+uW.y*aT2+uW.z*aT3+uW.w*dna)/tot;
+      TCc=(uW.x*aC1+uW.y*aC2+uW.z*aC3+uW.w*aC4)/tot;
+      lw=uW.x/tot*m; dw=uW.w/tot*m;
+    }
+    vec3 base=mix(aHome,T,m);
+    vec3 nb=normalize(mix(aNorm,normalize(T+vec3(1e-4)),m));
+    vec3 p=base;
+    p+=nb*sin(t*1.25+S.x*6.283)*.014*(1.-lw);
+    p+=vec3(sin(t*.71+S.y*40.),cos(t*.93+S.z*40.),sin(t*.82+S.w*40.))*mix(.011,.006,lw);
+    float w1=sin(dot(base,vec3(2.3,1.5,.9))*1.6-t*1.7);
+    float w2=sin(dot(base,vec3(-1.2,2.4,1.4))*2.1-t*1.15+1.3);
+    float w3=sin(length(base-vec3(.4,.2,.3))*7.-t*2.4);
+    float act=smoothstep(.86,1.,w1)*.9+smoothstep(.92,1.,w2)*.7+smoothstep(.95,1.,w3)*.5;
+    p+=nb*act*.035*(1.-lw);
+    float la=sin(atan(T.y,T.x)*3.-t*2.)*.5+.5;
+    float burst=max(sin(m*3.14159),uBurst);
+    p+=(nb*(.5+S.x*1.3)+(S.yzw-.5)*1.6)*(uSpread+burst*.55);
+    o.act=mix(act,smoothstep(.75,1.,la)*.6,lw);
+    float k=1.-lw*.85;
+    mat3 M=rotY(uRot.y*k)*rotX(uRot.x*k);
+    p=M*p; o.nrm=M*normalize(mix(nb,vec3(0.,0.,1.),lw));
+    o.persp=3.6/(3.6-p.z*uScale);
+    o.ndc=p.xy*uScale*o.persp; o.ndc.x/=uAspect; o.ndc+=uOffset;
+    o.depth=mix(clamp(p.z*.5+.5,0.,1.),.85,lw);
+    o.col=mix(aCol,TCc,m); o.lw=lw; o.dw=dw;
+  }else{
+    vec3 p=aHome;
+    p.x+=sin(t*.05+S.x*6.283)*.06+t*.004*(S.y-.5);
+    p.y+=sin(t*.07+S.z*6.283)*.05+mod(t*.006*(.5+S.w),2.2);
+    p.y=mod(p.y+1.1,2.2)-1.1;
+    o.ndc=p.xy; o.depth=.2+p.z*.3;
+  }
+  vec2 d=o.ndc-uMouse; d.x*=uAspect;
+  float dist=length(d);
+  float rr=.028*pow(clamp(uScale/.64,.5,1.3),2.);
+  o.f=exp(-dist*dist/rr)*uMouseStr;
+  vec2 dir=d/(dist+1e-4), swirl=vec2(-dir.y,dir.x);
+  vec2 push=(dir*(.05+S.x*.11)+swirl*(S.y-.5)*.08)*o.f*clamp(uScale/.64,.5,1.2);
+  vec2 ds=o.ndc-uShock; ds.x*=uAspect; float dl=length(ds);
+  o.ring=exp(-pow(dl-uShockT*1.1,2.)/.006)*exp(-uShockT*1.6);
+  push+=ds/(dl+1e-4)*o.ring*(.04+S.z*.05);
+  o.ndc+=vec2(push.x/uAspect,push.y);
+  return o;
+}
+`;
+const VS_PTS=COMMON+`
+out vec3 vCol; out float vAlpha; out float vAngle; out float vFill;
+void main(){
+  P o=place(); vec4 S=aSeed;
+  gl_Position=vec4(o.ndc,0.,1.);
+  float sz=aAmb>.5?(5.+S.y*9.):(5.5+S.y*7.5)*uScale*1.25*o.persp*mix(1.,1.15,o.lw);
+  gl_PointSize=sz*uPx*(1.+o.act*.55+o.f*.9+o.ring*1.2);
+  float rim=pow(1.-abs(o.nrm.z),2.2)*(1.-o.lw);
+  vec3 rimC=S.w<.45?vec3(1.,.72,.2):(S.w<.8?vec3(.62,.42,1.):vec3(.35,.6,1.));
+  vec3 c=aAmb>.5?o.col:mix(o.col,rimC,rim*.75);
+  c=mix(c,vec3(1.),o.act*.55+o.f*.5+o.ring*.6);
+  c=mix(c,vec3(.75,.6,1.),o.f*.35);
+  float tw=.75+.25*sin(uTime*(1.+S.z*3.)+S.x*50.);
+  vCol=c;
+  vAlpha=(aAmb>.5?.55:(.28+.72*o.depth)*(.7+rim*.5)*mix(1.,.42,o.lw)*mix(1.,.7,o.dw))*tw*uDim;
+  vAngle=S.z*6.283+uTime*(S.w-.5)*1.4+o.f*4.;
+  vFill=step(.82,S.x);
+}`;
+const FS_PTS=`#version 300 es
+precision highp float;
+in vec3 vCol; in float vAlpha; in float vAngle; in float vFill;
+out vec4 o;
+float tri(vec2 p,float r){const float k=1.7320508;p.x=abs(p.x)-r;p.y=p.y+r/k;
+  if(p.x+k*p.y>0.)p=vec2(p.x-k*p.y,-k*p.x-p.y)/2.;p.x-=clamp(p.x,-2.*r,0.);return -length(p)*sign(p.y);}
+void main(){
+  vec2 q=gl_PointCoord*2.-1.; q.y=-q.y;
+  float c=cos(vAngle),s=sin(vAngle); q=mat2(c,-s,s,c)*q;
+  float d=tri(q+vec2(0.,.12),.72);
+  float aa=fwidth(d)*1.2;
+  float a=vFill>.5?1.-smoothstep(-aa,aa,d):1.-smoothstep(.07-aa,.07+aa,abs(d+.07));
+  if(a<.01)discard;
+  o=vec4(vCol*vAlpha*a,1.);
+}`;
+const VS_LN=COMMON+`
+out vec3 vCol; out float vA;
+void main(){
+  P o=place();
+  gl_Position=vec4(o.ndc,0.,1.);
+  float near=smoothstep(.04,.55,o.f);
+  vA=(near*.5+o.act*.06)*(1.-o.m)*(1.-clamp(uSpread,0.,1.))*uDim*(.5+.5*o.depth);
+  vCol=mix(o.col,vec3(.82,.74,1.),.55);
+}`;
+const FS_LN=`#version 300 es
+precision highp float;
+in vec3 vCol; in float vA; out vec4 o;
+void main(){ if(vA<.004)discard; o=vec4(vCol*vA,1.); }`;
+
+function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(s);return s}
+function program(vs,fs){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,vs));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw gl.getProgramInfoLog(p);return p}
+const PP=program(VS_PTS,FS_PTS), PL=program(VS_LN,FS_LN);
+const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+function attr(loc,data,size){const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,0,0)}
+attr(0,home,3);attr(1,norm,3);attr(2,seed,4);attr(3,col,3);attr(4,amb,1);for(let q=0;q<4;q++){attr(5+q*2,TG[q],3);attr(6+q*2,TC[q],3)}
+const eb=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,eb);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(pairs),gl.STATIC_DRAW);
+const UN=['uTime','uAspect','uScale','uSpread','uDim','uPx','uMouseStr','uShockT','uW','uBurst','uOffset','uMouse','uShock','uRot'];
+const UP={},UL={};UN.forEach(n=>{UP[n]=gl.getUniformLocation(PP,n);UL[n]=gl.getUniformLocation(PL,n)});
+gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.clearColor(.0196,.0196,.0275,1);
+
+let W=0,H=0,DPR=1,aspect=1,fit=1;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;aspect=W/H;fit=Math.min(1,aspect/1.1)*(W<900?1.25:1);
+  canvas.width=W*DPR;canvas.height=H*DPR;gl.viewport(0,0,canvas.width,canvas.height);computeAnchors();sizeLoaderLogo()}
+// the drawn loader logo has exactly the size of the particle logo it hands over to
+function sizeLoaderLogo(){const d=(LR+LC)*2*CENTER.s*fit*H/2*30/26.6;loader.style.setProperty('--ls',d+'px')}
+
+/* --- scroll choreography: one pose per section */
+const POSE_D={hero:{x:.45,y:-.02,s:.64,sp:0,dim:1},how:{x:-.45,y:0,s:.52,sp:0,dim:.9,shape:'sphere'},features:{x:.02,y:0,s:.95,sp:.1,dim:.42,shape:'galaxy'},pricing:{x:0,y:-.02,s:.88,sp:.05,dim:.3,shape:'dna'},final:{x:0,y:.56,s:.36,sp:0,dim:1,shape:'logo'}};
+const POSE_M={hero:{x:0,y:.5,s:.44,sp:0,dim:1},how:{x:0,y:.05,s:.62,sp:.1,dim:.32,shape:'sphere'},features:{x:0,y:0,s:.75,sp:.1,dim:.32,shape:'galaxy'},pricing:{x:0,y:0,s:.7,sp:.05,dim:.24,shape:'dna'},final:{x:0,y:.52,s:.42,sp:0,dim:1,shape:'logo'}};
+const SH={brain:[0,0,0,0],logo:[1,0,0,0],sphere:[0,1,0,0],galaxy:[0,0,1,0],dna:[0,0,0,1]};
+let heroShape='brain';
+function num(P,k){const o={...P[k]},w=SH[k==='hero'?heroShape:o.shape];delete o.shape;o.w0=w[0];o.w1=w[1];o.w2=w[2];o.w3=w[3];return o}
+const shapeBtns=[...document.querySelectorAll('.sh-b button')];
+shapeBtns.forEach(b=>b.addEventListener('click',()=>{heroShape=b.dataset.s;
+  shapeBtns.forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)});
+  if(scrollY>innerHeight*.4)scrollTo({top:0,behavior:'smooth'})}));
+const secs=[...document.querySelectorAll('section[data-k]')];
+let anchors=[];
+function computeAnchors(){anchors=secs.map(s=>({k:s.dataset.k,c:s.offsetTop+s.offsetHeight/2-innerHeight/2}));anchors[0].c=0;
+  const last=anchors[anchors.length-1];last.c=Math.min(last.c,document.documentElement.scrollHeight-innerHeight)}
+function targetPose(){
+  const P=W<900?POSE_M:POSE_D, y=scrollY;
+  if(y<=anchors[0].c)return num(P,anchors[0].k);
+  for(let j=0;j<anchors.length-1;j++){const a=anchors[j],b=anchors[j+1];
+    if(y<=b.c){const t=ss(0,1,(y-a.c)/(b.c-a.c||1)),A=num(P,a.k),B=num(P,b.k),o={};for(const k in A)o[k]=A[k]+(B[k]-A[k])*t;return o}}
+  return num(P,anchors[anchors.length-1].k);
+}
+const pose={};
+
+/* --- pointer */
+let mx=5,my=5,smx=5,smy=5,mStr=0,mTarget=0,lastMove=0,shock=[9,9],shockT0=-10,rotX=0,rotY=0,lastPluck=0,lpx=0,lpy=0;
+function overBrain(x,y){if(pose.x===undefined)return false;const rad=pose.s*fit*(pose.w0>.5?.9:1.05),rx=rad/aspect;
+  return ((x-pose.x)/rx)**2+((y-pose.y)/rad)**2<1 && pose.sp<.5}
+function setPointer(cx,cy){
+  mx=cx/W*2-1;my=-(cy/H*2-1);mTarget=1;const now=performance.now();lastMove=now;
+  if(Snd.on && overBrain(mx,my)){const dd=Math.hypot(mx-lpx,my-lpy);
+    if(now-lastPluck>90 && dd>.025){Snd.pluck(my-pose.y, Math.min(1.3,.5+dd*8));lastPluck=now;lpx=mx;lpy=my}}
+}
+addEventListener('pointermove',e=>setPointer(e.clientX,e.clientY),{passive:true});
+addEventListener('touchmove',e=>{const t=e.touches[0];setPointer(t.clientX,t.clientY)},{passive:true});
+addEventListener('pointerdown',e=>{if(e.target.closest('a,button,input,.card,form'))return;setPointer(e.clientX,e.clientY);smx=mx;smy=my;shock=[mx,my];shockT0=performance.now();Snd.bloom()});
+document.addEventListener('pointerleave',()=>mTarget=0);
+addEventListener('touchend',()=>{setTimeout(()=>mTarget=0,500)});
+
+resize();addEventListener('resize',resize);addEventListener('load',computeAnchors);
+const t0=performance.now();let last=t0,prevMorph=0;
+function setU(U,t,now,W4,burst){
+  gl.uniform1f(U.uTime,reduce?t*.25:t);gl.uniform1f(U.uAspect,aspect);gl.uniform1f(U.uScale,pose.s*fit);
+  gl.uniform1f(U.uSpread,pose.sp);gl.uniform1f(U.uDim,pose.dim);gl.uniform1f(U.uPx,DPR*Math.min(1.2,Math.max(.8,H/850)));
+  gl.uniform1f(U.uMouseStr,mStr);gl.uniform2f(U.uMouse,smx,smy);gl.uniform2f(U.uOffset,pose.x,pose.y);
+  gl.uniform2f(U.uShock,shock[0],shock[1]);gl.uniform1f(U.uShockT,(now-shockT0)/1000);gl.uniform4f(U.uW,W4[0],W4[1],W4[2],W4[3]);gl.uniform1f(U.uBurst,burst);
+  gl.uniform2f(U.uRot,rotX,rotY);
+}
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  const t=(now-t0)/1000;
+  if(t>T_LOAD)finishLoader();
+  // intro: drawn logo → particle logo → particles fly off and become the brain
+  const hold=t<T_LOAD+.6;
+  const introMorph=reduce?0:1-ss(0,1,(t-T_LOAD-.35)/2.6);
+  const tp=hold?CENTER:targetPose(), k=hold?1:1-Math.exp(-dt*3.2);
+  for(const key in tp)pose[key]=pose[key]===undefined?tp[key]:pose[key]+(tp[key]-pose[key])*k;
+  const W4=hold?[1,0,0,0]:[Math.max(pose.w0,introMorph),pose.w1,pose.w2,pose.w3];
+  const all=[Math.max(0,1-W4[0]-W4[1]-W4[2]-W4[3]),...W4], sum=all.reduce((a,b)=>a+b,0)||1;
+  const maxw=Math.max(...all)/sum, burst=ss(0,1,(1-maxw)*1.8)*.9, dom=all.indexOf(Math.max(...all));
+  if(dom!==prevMorph && t>T_LOAD+3)Snd.chime(); prevMorph=dom;
+  if(now-lastMove>2500)mTarget=0;
+  mStr+=(mTarget-mStr)*(1-Math.exp(-dt*4));
+  const km=1-Math.exp(-dt*9);smx+=(mx-smx)*km;smy+=(my-smy)*km;
+  const px=mTarget?mx:0,py=mTarget?my:0;
+  rotY+=((-.5+px*.22+Math.sin(t*.13)*.07)-rotY)*(1-Math.exp(-dt*2));
+  rotX+=((.12-py*.12+Math.sin(t*.11)*.03)-rotX)*(1-Math.exp(-dt*2));
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  {gl.useProgram(PL);setU(UL,t,now,W4,burst);gl.drawElements(gl.LINES,pairs.length,gl.UNSIGNED_SHORT,0)}
+  gl.useProgram(PP);setU(UP,t,now,W4,burst);gl.drawArrays(gl.POINTS,0,N);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+
+</script>
 </body>
 </html>
