@@ -91,6 +91,7 @@ class Settings:
     think_api_base_url: str
     think_service_token: str
     think_sso_secret: str
+    manageink_llink_sso_secret: str
 
 
 def get_settings() -> Settings:
@@ -141,4 +142,5 @@ def get_settings() -> Settings:
         think_api_base_url=os.getenv("THINK_API_BASE_URL", "https://think-crypt-entreprise.onrender.com").strip().rstrip("/"),
         think_service_token=os.getenv("THINK_SERVICE_TOKEN", "").strip(),
         think_sso_secret=os.getenv("THINK_SSO_SECRET", "").strip(),
+        manageink_llink_sso_secret=os.getenv("MANAGEINK_LLINK_SSO_SECRET", "").strip(),
     )

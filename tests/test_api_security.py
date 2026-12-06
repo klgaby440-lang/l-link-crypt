@@ -215,3 +215,83 @@ def test_request_body_limit_middleware_rejects_oversized_body(monkeypatch):
 def test_paid_or_remote_work_tools_still_require_authentication(client, path, payload):
     response = client.post(path, json=payload)
     assert response.status_code == 401
+
+def _manageink_sso_token(secret, **overrides):
+    from datetime import datetime, timezone
+    import jwt
+
+    now = int(datetime.now(timezone.utc).timestamp())
+    claims = {
+        "iss": "manageink-api",
+        "aud": "llink-api",
+        "sub": "INK_23456789ABCDEFG",
+        "uid": "manageink_ink_23456789abcdefg",
+        "crypt_id": "INK_23456789ABCDEFG",
+        "store_id": "1cbd2b0a-b927-46ab-9d69-312b1c9e4d22",
+        "role": "cashier",
+        "scope": "llink:chat",
+        "iat": now,
+        "nbf": now,
+        "exp": now + 180,
+        "jti": "manageink-test-once",
+    }
+    claims.update(overrides)
+    return jwt.encode(claims, secret, algorithm="HS256")
+
+
+def test_manageink_sso_token_is_accepted_only_for_chat(monkeypatch):
+    from types import SimpleNamespace
+
+    secret = "test-manageink-llink-sso-secret-0123456789"
+    monkeypatch.setenv("MANAGEINK_LLINK_SSO_SECRET", secret)
+    token = _manageink_sso_token(secret)
+    request = SimpleNamespace(url=SimpleNamespace(path="/api/chat"))
+
+    claims = security._decode_manageink_sso_token(token, request)
+
+    assert claims == {
+        "uid": "manageink_ink_23456789abcdefg",
+        "crypt_id": "INK_23456789ABCDEFG",
+        "store_id": "1cbd2b0a-b927-46ab-9d69-312b1c9e4d22",
+        "role": "cashier",
+        "auth_source": "manageink",
+    }
+
+
+def test_manageink_sso_token_cannot_access_other_llink_routes(monkeypatch):
+    from types import SimpleNamespace
+
+    secret = "test-manageink-llink-sso-secret-0123456789"
+    monkeypatch.setenv("MANAGEINK_LLINK_SSO_SECRET", secret)
+    token = _manageink_sso_token(secret)
+    request = SimpleNamespace(url=SimpleNamespace(path="/api/history"))
+
+    with pytest.raises(HTTPException) as exc:
+        security._decode_manageink_sso_token(token, request)
+    assert exc.value.status_code == 403
+
+
+def test_manageink_sso_token_rejects_wrong_scope_and_invalid_role(monkeypatch):
+    from types import SimpleNamespace
+
+    secret = "test-manageink-llink-sso-secret-0123456789"
+    monkeypatch.setenv("MANAGEINK_LLINK_SSO_SECRET", secret)
+    request = SimpleNamespace(url=SimpleNamespace(path="/api/chat"))
+
+    for changes in ({"scope": "admin"}, {"role": "ownerless"}):
+        token = _manageink_sso_token(secret, **changes)
+        with pytest.raises(HTTPException) as exc:
+            security._decode_manageink_sso_token(token, request)
+        assert exc.value.status_code == 401
+
+
+def test_manageink_sso_token_fails_closed_without_shared_secret(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.delenv("MANAGEINK_LLINK_SSO_SECRET", raising=False)
+    request = SimpleNamespace(url=SimpleNamespace(path="/api/chat"))
+    with pytest.raises(HTTPException) as exc:
+        security._decode_manageink_sso_token("not-a-token", request)
+    assert exc.value.status_code == 503
+
+
