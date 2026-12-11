@@ -250,7 +250,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-setting],[
  if(a==='geo'){if(navigator.geolocation){navigator.geolocation.getCurrentPosition(pos=>{S.loc='sel';save();toast('Autorisation de localisation accordée. La position ne sera partagée qu’au moment où tu choisis un lieu.')},()=>toast('Autorisation refusée'))}else toast('Position indisponible');return}
  if(a==='rep'){const type=$('#sxReportType')?.value||'post',target=$('#sxReportTarget')?.value.trim()||'',details=$('#sxReportDetails')?.value.trim()||'';if(!target)return toast('Indique la cible du signalement.');if(!window.chatInkSubmitReport)return toast('Le service de signalement n’est pas connecté.');window.chatInkSubmitReport(type,target,RS[+v],details).then(()=>{S.reports.push({r:RS[+v],d:new Date().toLocaleDateString(S.lang)});save();close();toast('Signalement transmis à la modération.')}).catch(e=>toast(e.message));return}
  if(a==='del'){if($('#sxDel').value.trim()!=='SUPPRIMER')return;if(!window.chatInkRequestDeletion)return toast('Le service de suppression n’est pas connecté.');window.chatInkRequestDeletion().then(()=>{close();toast('Demande de suppression enregistrée. Le compte reste actif jusqu’à traitement de la demande.')}).catch(e=>toast(e.message));return}
- if(a==='notif'&&v!=='off'&&'Notification' in window&&Notification.permission==='default'){Notification.requestPermission().then(permission=>{if(permission!=='granted')toast('Les notifications du navigateur restent désactivées.')})}
+ if((a==='notif'&&v!=='off'||a==='alert'&&S.alert)&&'Notification' in window&&Notification.permission==='default'){Notification.requestPermission().then(permission=>{if(permission!=='granted')toast('Les notifications du navigateur restent désactivées.')})}
  if(a==='lang')S.lang=v;else if(a==='country')S.country=+v;
  else if(['theme','notif','priv','voice','loc','flt'].includes(a))S[a]=v;
  else if(['online','tfa','alert'].includes(a))S[a]=S[a]?0:1;
@@ -313,6 +313,8 @@ async function connectWithCrypt(){
  setToken(data.access_token,"crypt");
  if(data.user){const account={...data.user,expires_at:Date.now()+Number(data.expires_in||2592000)*1000};localStorage.setItem("chatink-crypt-account",JSON.stringify(account));window.chatInkCryptAccount=account;}
  await openWorkspace();
+ let securityPrefs={};try{securityPrefs=JSON.parse(localStorage.getItem("chatink-settings")||"{}")}catch(_){}
+ if(securityPrefs.alert&&"Notification" in window&&Notification.permission==="granted")new Notification("Nouvelle connexion à Chat Ink",{body:"Ton compte CRYPT vient d’être utilisé sur cet appareil.",icon:"./icons/chatink.svg",tag:"chatink-security-login"});
 }
 async function openWorkspace(){
  const data=await api("/api/chatink/profile");currentProfile=data.profile;
