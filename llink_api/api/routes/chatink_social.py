@@ -52,7 +52,7 @@ class PostMediaSession(BaseModel):
 
 class PostCreate(BaseModel):
     caption: str = Field(default="", max_length=2200)
-    media_paths: list[str] = Field(min_length=1, max_length=10)
+    media_paths: list[str] = Field(default_factory=list, max_length=10)
     visibility: str = Field(default="public", pattern="^(public|followers)$")
     community_id: str | None = Field(default=None, max_length=64)
 
