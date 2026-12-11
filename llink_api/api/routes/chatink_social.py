@@ -1051,6 +1051,7 @@ async def save_chatink_place(
         "visibility": "public", "updated_at": _now(), "created_at": current.get("created_at") or _now(),
     }
     ref.set(data, merge=True)
+    db.collection("chatink_profiles").document(uid).collection("saved_places").document(ref.id).set({"place_id": ref.id, "created_at": _now()}, merge=True)
     return {"place": {k: data[k] for k in ("id", "name", "address", "category", "city", "country", "latitude", "longitude", "external_id", "description")}}
 
 
