@@ -1,4 +1,4 @@
-const CACHE_NAME = "chatink-shell-v3";
+const CACHE_NAME = "chatink-shell-v4";
 const SHELL = ["./", "./manifest.webmanifest", "./icons/chatink.svg", "./hybrid.js"];
 
 self.addEventListener("install", event => {
