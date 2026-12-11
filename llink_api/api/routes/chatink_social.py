@@ -1,0 +1,796 @@
+"""Fonctions sociales et de communication temps réel de Chat Ink.
+
+Les médias de publication sont stockés dans Firebase Storage ; les données et
+métadonnées restent dans Firestore. Le média des messages privés reste géré par
+chatink.py avec suppression après accusé de réception.
+"""
+from __future__ import annotations
+
+import logging
+import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from google.api_core.exceptions import AlreadyExists
+
+from llink_api.database import get_db
+from llink_api.security import require_authenticated_user
+from llink_api.services.security_limits import enforce_endpoint_quota
+from llink_api.api.routes.chatink import (
+    USERNAME_RE,
+    _bucket,
+    _conversation_ref,
+    _ensure_bucket_cors,
+    _ensure_profile,
+    _require_db,
+    _uid,
+)
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/api/chatink", tags=["ChatInk social"])
+
+MAX_POST_MEDIA_BYTES = 200 * 1024 * 1024
+
+
+class GroupCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    description: str = Field(default="", max_length=500)
+    usernames: list[str] = Field(min_length=1, max_length=99)
+
+
+class ContactNote(BaseModel):
+    note: str = Field(default="", max_length=120)
+
+
+class PostMediaSession(BaseModel):
+    filename: str = Field(min_length=1, max_length=180)
+    content_type: str = Field(min_length=9, max_length=100)
+    size: int = Field(gt=0, le=MAX_POST_MEDIA_BYTES)
+
+
+class PostCreate(BaseModel):
+    caption: str = Field(default="", max_length=2200)
+    media_paths: list[str] = Field(min_length=1, max_length=10)
+    visibility: str = Field(default="public", pattern="^(public|followers)$")
+    community_id: str | None = Field(default=None, max_length=64)
+
+
+class CommentCreate(BaseModel):
+    text: str = Field(min_length=1, max_length=1200)
+
+
+class CommunityCreate(BaseModel):
+    name: str = Field(min_length=3, max_length=80)
+    description: str = Field(default="", max_length=700)
+    visibility: str = Field(default="public", pattern="^(public|private)$")
+
+
+class CallCreate(BaseModel):
+    conversation_id: str = Field(min_length=20, max_length=64)
+    mode: str = Field(default="video", pattern="^(audio|video)$")
+
+
+class CallSignalCreate(BaseModel):
+    kind: str = Field(pattern="^(offer|answer|ice-candidate|ringing|accepted|rejected|ended)$")
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class CallStateUpdate(BaseModel):
+    state: str = Field(pattern="^(accepted|rejected|ended)$")
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _profile_by_username(db: Any, username: str) -> dict:
+    key = username.strip().lower()
+    if not USERNAME_RE.fullmatch(key):
+        raise HTTPException(status_code=404, detail="Profil introuvable.")
+    index = db.collection("chatink_usernames").document(key).get()
+    if not index.exists:
+        raise HTTPException(status_code=404, detail="Profil introuvable.")
+    uid = str((index.to_dict() or {}).get("uid") or "")
+    snap = db.collection("chatink_profiles").document(uid).get()
+    if not snap.exists:
+        raise HTTPException(status_code=404, detail="Profil introuvable.")
+    return snap.to_dict() or {}
+
+
+def _follow_ref(db: Any, owner_uid: str, follower_uid: str):
+    return db.collection("chatink_profiles").document(owner_uid).collection("followers").document(follower_uid)
+
+
+def _following_ref(db: Any, follower_uid: str, owner_uid: str):
+    return db.collection("chatink_profiles").document(follower_uid).collection("following").document(owner_uid)
+
+
+def _is_following(db: Any, viewer_uid: str, target_uid: str) -> bool:
+    return _following_ref(db, viewer_uid, target_uid).get().exists
+
+
+def _count_subcollection(reference: Any, name: str) -> int:
+    return sum(1 for _ in reference.collection(name).stream())
+
+
+def _public_profile(db: Any, profile: dict, viewer_uid: str | None = None) -> dict:
+    uid = str(profile.get("uid") or "")
+    ref = db.collection("chatink_profiles").document(uid)
+    return {
+        "username": profile.get("username", ""),
+        "display_name": profile.get("display_name", ""),
+        "bio": profile.get("bio", ""),
+        "about": profile.get("about", ""),
+        "location": profile.get("location", ""),
+        "website": profile.get("website", ""),
+        "avatar_url": _avatar_url(profile),
+        "followers_count": _count_subcollection(ref, "followers"),
+        "following_count": _count_subcollection(ref, "following"),
+        "posts_count": _count_user_posts(db, uid),
+        "is_following": bool(viewer_uid and viewer_uid != uid and _is_following(db, viewer_uid, uid)),
+        "is_self": bool(viewer_uid and viewer_uid == uid),
+    }
+
+
+def _avatar_url(profile: dict) -> str | None:
+    from llink_api.api.routes.chatink import _profile_avatar_url
+    return _profile_avatar_url(profile)
+
+
+def _count_user_posts(db: Any, uid: str) -> int:
+    return sum(1 for _ in db.collection("chatink_posts").where("author_uid", "==", uid).limit(500).stream())
+
+
+def _safe_media_type(content_type: str) -> bool:
+    return content_type.lower().startswith(("image/", "video/"))
+
+
+def _post_view(db: Any, row: Any, viewer_uid: str) -> dict:
+    post = row.to_dict() or {}
+    author = db.collection("chatink_profiles").document(str(post.get("author_uid") or "")).get()
+    profile = author.to_dict() or {}
+    media = []
+    try:
+        bucket = _bucket()
+    except HTTPException:
+        bucket = None
+    for entry in post.get("media") or []:
+        item = dict(entry)
+        item["url"] = None
+        path = str(item.get("storage_path") or "")
+        if bucket and path.startswith("chatink-media/"):
+            try:
+                item["url"] = bucket.blob(path).generate_signed_url(
+                    version="v4", expiration=timedelta(minutes=30), method="GET"
+                )
+            except Exception:
+                logger.exception("URL média Chat Ink indisponible.")
+        media.append(item)
+    likes_ref = db.collection("chatink_posts").document(row.id).collection("likes")
+    comments_ref = db.collection("chatink_posts").document(row.id).collection("comments")
+    return {
+        "id": row.id,
+        "caption": post.get("caption", ""),
+        "media": media,
+        "visibility": post.get("visibility", "public"),
+        "community_id": post.get("community_id"),
+        "created_at": post.get("created_at"),
+        "author": {
+            "username": profile.get("username", ""),
+            "display_name": profile.get("display_name", ""),
+            "avatar_url": _avatar_url(profile),
+        },
+        "likes_count": _count_subcollection(db.collection("chatink_posts").document(row.id), "likes"),
+        "comments_count": _count_subcollection(db.collection("chatink_posts").document(row.id), "comments"),
+        "liked_by_me": likes_ref.document(viewer_uid).get().exists,
+    }
+
+
+@router.post("/users/{username}/follow", status_code=200)
+async def follow_chatink_user(
+    username: str,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_follow")
+    me = _uid(user)
+    target = _profile_by_username(db, username)
+    target_uid = str(target.get("uid") or "")
+    if not target_uid or target_uid == me:
+        raise HTTPException(status_code=422, detail="Tu ne peux pas te suivre toi-même.")
+    now = _now()
+    try:
+        _follow_ref(db, target_uid, me).create({"uid": me, "created_at": now})
+    except AlreadyExists:
+        pass
+    try:
+        _following_ref(db, me, target_uid).create({"uid": target_uid, "created_at": now})
+    except AlreadyExists:
+        pass
+    return {"following": True, "followers_count": _count_subcollection(db.collection("chatink_profiles").document(target_uid), "followers")}
+
+
+@router.delete("/users/{username}/follow")
+async def unfollow_chatink_user(
+    username: str,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_follow")
+    me = _uid(user)
+    target = _profile_by_username(db, username)
+    target_uid = str(target.get("uid") or "")
+    _follow_ref(db, target_uid, me).delete()
+    _following_ref(db, me, target_uid).delete()
+    return {"following": False, "followers_count": _count_subcollection(db.collection("chatink_profiles").document(target_uid), "followers")}
+
+
+@router.get("/users/{username}/followers")
+async def get_chatink_followers(
+    username: str,
+    request: Request,
+    limit: int = 50,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_followers")
+    target = _profile_by_username(db, username)
+    ref = db.collection("chatink_profiles").document(str(target.get("uid"))).collection("followers").limit(max(1, min(limit, 100)))
+    profiles = []
+    for row in ref.stream():
+        snap = db.collection("chatink_profiles").document(row.id).get()
+        if snap.exists:
+            profiles.append(_public_profile(db, snap.to_dict() or {}, _uid(user)))
+    return {"users": profiles}
+
+
+@router.get("/users/{username}/following")
+async def get_chatink_following(
+    username: str,
+    request: Request,
+    limit: int = 50,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_followers")
+    target = _profile_by_username(db, username)
+    ref = db.collection("chatink_profiles").document(str(target.get("uid"))).collection("following").limit(max(1, min(limit, 100)))
+    profiles = []
+    for row in ref.stream():
+        snap = db.collection("chatink_profiles").document(row.id).get()
+        if snap.exists:
+            profiles.append(_public_profile(db, snap.to_dict() or {}, _uid(user)))
+    return {"users": profiles}
+
+
+@router.get("/contacts")
+async def list_chatink_contacts(
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_contacts")
+    uid = _uid(user)
+    rows = db.collection("chatink_profiles").document(uid).collection("contacts").limit(100).stream()
+    contacts = []
+    for row in rows:
+        snap = db.collection("chatink_profiles").document(row.id).get()
+        if snap.exists:
+            contacts.append(_public_profile(db, snap.to_dict() or {}, uid))
+    return {"contacts": contacts}
+
+
+@router.post("/contacts/{username}")
+async def add_chatink_contact(
+    username: str,
+    payload: ContactNote,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_contacts")
+    uid = _uid(user)
+    target = _profile_by_username(db, username)
+    target_uid = str(target.get("uid") or "")
+    if not target_uid or uid == target_uid:
+        raise HTTPException(status_code=422, detail="Contact invalide.")
+    db.collection("chatink_profiles").document(uid).collection("contacts").document(target_uid).set({
+        "uid": target_uid, "note": payload.note.strip(), "created_at": _now(),
+    }, merge=True)
+    return {"saved": True}
+
+
+@router.delete("/contacts/{username}")
+async def remove_chatink_contact(
+    username: str,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_contacts")
+    uid = _uid(user)
+    target = _profile_by_username(db, username)
+    db.collection("chatink_profiles").document(uid).collection("contacts").document(str(target.get("uid"))).delete()
+    return {"saved": False}
+
+
+@router.post("/groups", status_code=201)
+async def create_chatink_group(
+    payload: GroupCreate,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_groups")
+    me = _ensure_profile(db, user)
+    member_ids = {str(me["uid"])}
+    profiles = {str(me["uid"]): {"username": me.get("username"), "display_name": me.get("display_name")}}
+    for raw in payload.usernames:
+        item = _profile_by_username(db, raw)
+        uid = str(item.get("uid") or "")
+        if uid and uid != str(me["uid"]):
+            member_ids.add(uid)
+            profiles[uid] = {"username": item.get("username"), "display_name": item.get("display_name")}
+    if len(member_ids) < 2:
+        raise HTTPException(status_code=422, detail="Ajoute au moins une autre personne au groupe.")
+    ref = db.collection("chatink_conversations").document()
+    now = _now()
+    ref.create({
+        "id": ref.id, "type": "group", "group_name": payload.name.strip(),
+        "description": payload.description.strip(), "owner_uid": str(me["uid"]),
+        "participants": sorted(member_ids), "participant_profiles": profiles,
+        "created_at": now, "updated_at": now, "last_message": "Groupe créé",
+    })
+    return {"group_id": ref.id, "conversation_id": ref.id, "name": payload.name.strip()}
+
+
+@router.get("/groups")
+async def list_chatink_groups(
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_groups")
+    rows = db.collection("chatink_conversations").where("participants", "array_contains", _uid(user)).limit(100).stream()
+    groups = [row.to_dict() or {} for row in rows if (row.to_dict() or {}).get("type") == "group"]
+    groups.sort(key=lambda item: item.get("updated_at") or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+    return {"groups": groups}
+
+
+@router.post("/posts/media-upload-session", status_code=201)
+async def create_chatink_post_media_session(
+    payload: PostMediaSession,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_post_upload")
+    uid = _uid(user)
+    if not _safe_media_type(payload.content_type):
+        raise HTTPException(status_code=415, detail="Les publications acceptent les photos et les vidéos.")
+    extensions = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov"}
+    ext = extensions.get(payload.content_type.lower())
+    if not ext:
+        raise HTTPException(status_code=415, detail="Format non pris en charge. Utilise JPG, PNG, WebP, GIF, MP4 ou WebM.")
+    origin = request.headers.get("origin") or None
+    storage_path = f"chatink-media/{uid}/{uuid.uuid4().hex}.{ext}"
+    try:
+        bucket = _bucket()
+        _ensure_bucket_cors(bucket, origin)
+        url = bucket.blob(storage_path).create_resumable_upload_session(
+            content_type=payload.content_type, size=payload.size, origin=origin, timeout=60,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Création de session média Chat Ink impossible.")
+        raise HTTPException(status_code=503, detail="Impossible de préparer le téléversement du média.") from exc
+    return {"storage_path": storage_path, "upload_url": url, "expires_in": 3600}
+
+
+@router.post("/posts", status_code=201)
+async def create_chatink_post(
+    payload: PostCreate,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_posts")
+    uid = _uid(user)
+    if not payload.caption.strip() and not payload.media_paths:
+        raise HTTPException(status_code=422, detail="Ajoute une légende ou un média.")
+    bucket = _bucket()
+    media = []
+    for path in payload.media_paths:
+        if not path.startswith(f"chatink-media/{uid}/") or not bucket.blob(path).exists():
+            raise HTTPException(status_code=403, detail="Un média n’appartient pas à ton compte ou n’a pas été envoyé.")
+        blob = bucket.blob(path)
+        media.append({"storage_path": path, "content_type": blob.content_type or "application/octet-stream", "size": int(blob.size or 0)})
+    community_id = payload.community_id
+    if community_id:
+        community = db.collection("chatink_communities").document(community_id).get()
+        if not community.exists:
+            raise HTTPException(status_code=404, detail="Communauté introuvable.")
+        membership = db.collection("chatink_communities").document(community_id).collection("members").document(uid).get()
+        if not membership.exists:
+            raise HTTPException(status_code=403, detail="Rejoins cette communauté avant de publier.")
+    ref = db.collection("chatink_posts").document()
+    post = {
+        "id": ref.id, "author_uid": uid, "caption": payload.caption.strip(),
+        "media": media, "visibility": payload.visibility, "community_id": community_id,
+        "created_at": _now(), "updated_at": _now(),
+    }
+    ref.set(post)
+    return {"post": _post_view(db, ref.get(), uid)}
+
+
+@router.get("/posts/feed")
+async def get_chatink_feed(
+    request: Request,
+    limit: int = 30,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_posts")
+    uid = _uid(user)
+    rows = db.collection("chatink_posts").limit(150).stream()
+    items = []
+    following_rows = db.collection("chatink_profiles").document(uid).collection("following").limit(500).stream()
+    following = {row.id for row in following_rows}
+    for row in rows:
+        post = row.to_dict() or {}
+        author_uid = str(post.get("author_uid") or "")
+        community_id = post.get("community_id")
+        visible = post.get("visibility", "public") == "public" or author_uid == uid or author_uid in following
+        if community_id:
+            membership = db.collection("chatink_communities").document(str(community_id)).collection("members").document(uid).get()
+            visible = visible and membership.exists
+        if visible:
+            items.append(row)
+    items.sort(key=lambda row: (row.to_dict() or {}).get("created_at") or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+    return {"posts": [_post_view(db, row, uid) for row in items[:max(1, min(limit, 60))]]}
+
+
+@router.get("/users/{username}/posts")
+async def get_chatink_user_posts(
+    username: str,
+    request: Request,
+    limit: int = 30,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_posts")
+    uid = _uid(user)
+    target = _profile_by_username(db, username)
+    author_uid = str(target.get("uid") or "")
+    if target.get("visibility") == "private" and author_uid != uid and not _is_following(db, uid, author_uid):
+        raise HTTPException(status_code=403, detail="Suis ce membre pour voir ses publications.")
+    rows = db.collection("chatink_posts").where("author_uid", "==", author_uid).limit(100).stream()
+    rows = list(rows)
+    rows.sort(key=lambda row: (row.to_dict() or {}).get("created_at") or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+    return {"posts": [_post_view(db, row, uid) for row in rows[:max(1, min(limit, 60))]]}
+
+
+@router.post("/posts/{post_id}/likes")
+async def like_chatink_post(
+    post_id: str,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_posts")
+    ref = db.collection("chatink_posts").document(post_id)
+    snap = ref.get()
+    if not snap.exists:
+        raise HTTPException(status_code=404, detail="Publication introuvable.")
+    ref.collection("likes").document(_uid(user)).set({"uid": _uid(user), "created_at": _now()}, merge=True)
+    return {"liked": True, "likes_count": _count_subcollection(ref, "likes")}
+
+
+@router.delete("/posts/{post_id}/likes")
+async def unlike_chatink_post(
+    post_id: str,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_posts")
+    ref = db.collection("chatink_posts").document(post_id)
+    if not ref.get().exists:
+        raise HTTPException(status_code=404, detail="Publication introuvable.")
+    ref.collection("likes").document(_uid(user)).delete()
+    return {"liked": False, "likes_count": _count_subcollection(ref, "likes")}
+
+
+@router.get("/posts/{post_id}/comments")
+async def list_chatink_post_comments(
+    post_id: str,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_posts")
+    ref = db.collection("chatink_posts").document(post_id)
+    if not ref.get().exists:
+        raise HTTPException(status_code=404, detail="Publication introuvable.")
+    rows = list(ref.collection("comments").limit(100).stream())
+    result = []
+    for row in rows:
+        item = row.to_dict() or {}
+        profile_doc = db.collection("chatink_profiles").document(str(item.get("uid") or "")).get()
+        profile = profile_doc.to_dict() or {}
+        result.append({"id": row.id, "text": item.get("text", ""), "created_at": item.get("created_at"), "author": {"username": profile.get("username", ""), "display_name": profile.get("display_name", ""), "avatar_url": _avatar_url(profile)}})
+    result.sort(key=lambda item: item.get("created_at") or datetime.min.replace(tzinfo=timezone.utc))
+    return {"comments": result}
+
+
+@router.post("/posts/{post_id}/comments", status_code=201)
+async def create_chatink_post_comment(
+    post_id: str,
+    payload: CommentCreate,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_posts")
+    uid = _uid(user)
+    ref = db.collection("chatink_posts").document(post_id)
+    if not ref.get().exists:
+        raise HTTPException(status_code=404, detail="Publication introuvable.")
+    comment = {"uid": uid, "text": payload.text.strip(), "created_at": _now()}
+    doc = ref.collection("comments").document()
+    doc.set(comment)
+    return {"comment": {"id": doc.id, **comment}}
+
+
+@router.post("/communities", status_code=201)
+async def create_chatink_community(
+    payload: CommunityCreate,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_communities")
+    uid = _uid(user)
+    ref = db.collection("chatink_communities").document()
+    now = _now()
+    ref.set({"id": ref.id, "name": payload.name.strip(), "description": payload.description.strip(), "visibility": payload.visibility, "owner_uid": uid, "created_at": now, "member_count": 1})
+    ref.collection("members").document(uid).set({"uid": uid, "role": "owner", "joined_at": now})
+    return {"community": {"id": ref.id, "name": payload.name.strip(), "description": payload.description.strip(), "visibility": payload.visibility, "member_count": 1, "is_member": True}}
+
+
+@router.get("/communities")
+async def list_chatink_communities(
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_communities")
+    uid = _uid(user)
+    rows = db.collection("chatink_communities").limit(100).stream()
+    communities = []
+    for row in rows:
+        item = row.to_dict() or {}
+        private = item.get("visibility") == "private"
+        member = row.reference.collection("members").document(uid).get().exists
+        if not private or member or item.get("owner_uid") == uid:
+            communities.append({"id": row.id, "name": item.get("name", ""), "description": item.get("description", ""), "visibility": item.get("visibility", "public"), "member_count": int(item.get("member_count", 0)), "is_member": member or item.get("owner_uid") == uid})
+    return {"communities": communities}
+
+
+@router.post("/communities/{community_id}/join")
+async def join_chatink_community(
+    community_id: str,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_communities")
+    uid = _uid(user)
+    ref = db.collection("chatink_communities").document(community_id)
+    snap = ref.get()
+    if not snap.exists:
+        raise HTTPException(status_code=404, detail="Communauté introuvable.")
+    data = snap.to_dict() or {}
+    member = ref.collection("members").document(uid)
+    if data.get("visibility") == "private" and not member.get().exists:
+        # Les communautés privées sont volontairement sur invitation seulement.
+        raise HTTPException(status_code=403, detail="Cette communauté est privée et nécessite une invitation.")
+    try:
+        member.create({"uid": uid, "role": "member", "joined_at": _now()})
+        ref.update({"member_count": int(data.get("member_count", 0)) + 1})
+    except AlreadyExists:
+        pass
+    return {"joined": True}
+
+
+@router.delete("/communities/{community_id}/join")
+async def leave_chatink_community(
+    community_id: str,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_communities")
+    uid = _uid(user)
+    ref = db.collection("chatink_communities").document(community_id)
+    snap = ref.get()
+    if not snap.exists:
+        raise HTTPException(status_code=404, detail="Communauté introuvable.")
+    data = snap.to_dict() or {}
+    if data.get("owner_uid") == uid:
+        raise HTTPException(status_code=409, detail="Le propriétaire doit transférer ou supprimer la communauté avant de la quitter.")
+    member = ref.collection("members").document(uid)
+    if member.get().exists:
+        member.delete()
+        ref.update({"member_count": max(0, int(data.get("member_count", 0)) - 1)})
+    return {"joined": False}
+
+
+@router.get("/communities/{community_id}/posts")
+async def get_chatink_community_posts(
+    community_id: str,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_posts")
+    uid = _uid(user)
+    ref = db.collection("chatink_communities").document(community_id)
+    snap = ref.get()
+    if not snap.exists:
+        raise HTTPException(status_code=404, detail="Communauté introuvable.")
+    data = snap.to_dict() or {}
+    member = ref.collection("members").document(uid).get().exists
+    if data.get("visibility") == "private" and not member:
+        raise HTTPException(status_code=403, detail="Cette communauté est privée.")
+    rows = db.collection("chatink_posts").where("community_id", "==", community_id).limit(100).stream()
+    rows = list(rows)
+    rows.sort(key=lambda row: (row.to_dict() or {}).get("created_at") or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+    return {"posts": [_post_view(db, row, uid) for row in rows[:60]]}
+
+
+@router.post("/calls", status_code=201)
+async def create_chatink_call(
+    payload: CallCreate,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_calls")
+    uid = _uid(user)
+    _, conversation = _conversation_ref(db, payload.conversation_id, uid)
+    call_ref = db.collection("chatink_calls").document()
+    now = _now()
+    call_ref.set({"id": call_ref.id, "conversation_id": payload.conversation_id, "participants": conversation.get("participants", []), "caller_uid": uid, "mode": payload.mode, "state": "ringing", "created_at": now, "updated_at": now})
+    call_ref.collection("signals").document().set({"from_uid": uid, "kind": "ringing", "payload": {}, "created_at": now})
+    return {"call": {"id": call_ref.id, "mode": payload.mode, "state": "ringing"}}
+
+
+@router.get("/calls/active")
+async def list_chatink_active_calls(
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_calls")
+    uid = _uid(user)
+    rows = db.collection("chatink_calls").where("participants", "array_contains", uid).limit(50).stream()
+    active = []
+    cutoff = _now() - timedelta(minutes=3)
+    for row in rows:
+        item = row.to_dict() or {}
+        if item.get("state") in {"ringing", "accepted"} and item.get("created_at") and item["created_at"] >= cutoff:
+            active.append(item)
+    return {"calls": active}
+
+
+@router.post("/calls/{call_id}/signals", status_code=201)
+async def create_chatink_call_signal(
+    call_id: str,
+    payload: CallSignalCreate,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_calls")
+    uid = _uid(user)
+    ref = db.collection("chatink_calls").document(call_id)
+    snap = ref.get()
+    if not snap.exists:
+        raise HTTPException(status_code=404, detail="Appel introuvable.")
+    call = snap.to_dict() or {}
+    if uid not in (call.get("participants") or []):
+        raise HTTPException(status_code=403, detail="Tu ne participes pas à cet appel.")
+    if call.get("state") not in {"ringing", "accepted"}:
+        raise HTTPException(status_code=409, detail="Cet appel est terminé.")
+    if len(str(payload.payload)) > 100_000:
+        raise HTTPException(status_code=413, detail="Signal trop volumineux.")
+    ref.collection("signals").document().set({"from_uid": uid, "kind": payload.kind, "payload": payload.payload, "created_at": _now()})
+    if payload.kind in {"accepted", "rejected", "ended"}:
+        ref.update({"state": payload.kind, "updated_at": _now()})
+    return {"sent": True}
+
+
+@router.get("/calls/{call_id}/signals")
+async def get_chatink_call_signals(
+    call_id: str,
+    request: Request,
+    after: float = 0,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_calls")
+    uid = _uid(user)
+    ref = db.collection("chatink_calls").document(call_id)
+    snap = ref.get()
+    if not snap.exists:
+        raise HTTPException(status_code=404, detail="Appel introuvable.")
+    call = snap.to_dict() or {}
+    if uid not in (call.get("participants") or []):
+        raise HTTPException(status_code=403, detail="Tu ne participes pas à cet appel.")
+    rows = list(ref.collection("signals").limit(100).stream())
+    result = []
+    for row in rows:
+        item = row.to_dict() or {}
+        created = item.get("created_at")
+        stamp = created.timestamp() if hasattr(created, "timestamp") else 0
+        if stamp > after and item.get("from_uid") != uid:
+            result.append({"id": row.id, "from_uid": item.get("from_uid"), "kind": item.get("kind"), "payload": item.get("payload") or {}, "created_at": stamp})
+    result.sort(key=lambda item: item["created_at"])
+    return {"signals": result, "state": call.get("state", "ringing")}
+
+
+@router.post("/calls/{call_id}/state")
+async def update_chatink_call_state(
+    call_id: str,
+    payload: CallStateUpdate,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_calls")
+    uid = _uid(user)
+    ref = db.collection("chatink_calls").document(call_id)
+    snap = ref.get()
+    if not snap.exists:
+        raise HTTPException(status_code=404, detail="Appel introuvable.")
+    call = snap.to_dict() or {}
+    if uid not in (call.get("participants") or []):
+        raise HTTPException(status_code=403, detail="Tu ne participes pas à cet appel.")
+    if call.get("state") not in {"ringing", "accepted"}:
+        raise HTTPException(status_code=409, detail="Cet appel est déjà terminé.")
+    ref.update({"state": payload.state, "updated_at": _now()})
+    ref.collection("signals").document().set({"from_uid": uid, "kind": payload.state, "payload": {}, "created_at": _now()})
+    return {"state": payload.state}
