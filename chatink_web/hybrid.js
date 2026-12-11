@@ -663,13 +663,76 @@ window.chatInkStudioHandleAction=async(action,button,event)=>{
  if(action==="reset"){studioText="";studioRender();return}
  if(action==="zoomin"||action==="zoomout"){return}
 };
+
+let appPublishType="photo";
+function appWatchPublishModal(){
+ const host=$("sh");if(!host||host.dataset.publishWatch==="yes")return;
+ host.dataset.publishWatch="yes";
+ const observer=new MutationObserver(()=>{
+  const title=host.querySelector(".edh b");
+  if(title?.textContent?.trim()!=="Nouveau souvenir"||host.querySelector("#hiPublishMedia"))return;
+  const target=host.querySelector(".ed")||host.querySelector(".edh")?.parentElement;
+  if(!target)return;
+  const wrap=document.createElement("div");wrap.className="ci-hybrid-card";wrap.style.margin="12px";
+  wrap.innerHTML='<label class="ci-fields"><span>Ajouter des photos ou vidéos</span><input id="hiPublishMedia" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" multiple><small class="ci-hybrid-muted">Tu peux publier un texte sans joindre de média.</small></label>';
+  target.insertAdjacentElement("afterend",wrap);
+ });
+ observer.observe(host,{childList:true,subtree:true});
+}
+async function appPublishFromSheet(){
+ const host=$("sh"),caption=host?.querySelector("textarea")?.value.trim()||"",files=Array.from($("hiPublishMedia")?.files||[]).filter(x=>x.size);
+ if(!caption&&!files.length)throw new Error("Écris ton souvenir ou ajoute une photo/vidéo.");
+ const button=host?.querySelector("[data-ok]");if(button)button.disabled=true;
+ try{
+  const media_paths=[];for(const file of files)media_paths.push(await uploadPostMedia(file));
+  const body={caption,media_paths,visibility:"public",category:"all",place_id:appSelectedPlace?.id||null};
+  await api("/api/chatink/posts",{method:"POST",body:JSON.stringify(body)});
+  $("sheet")?.classList.remove("on");appNotify("Publication enregistrée dans ton fil Chat Ink.");
+  appFeedKey="";await appRefreshFeed();
+ }finally{if(button)button.disabled=false}
+}
+async function appSubmitReport(targetType,targetId,reason,details=""){
+ const result=await api("/api/chatink/reports",{method:"POST",body:JSON.stringify({target_type:targetType,target_id:targetId,reason,details})});
+ return result;
+}
+async function appRequestDeletion(){
+ const result=await api("/api/chatink/account/deletion-request",{method:"POST"});
+ appNotify(result.message||"Demande enregistrée.");return result;
+}
+async function appSignOut(){
+ const {auth,sdk}=await ensureFirebaseAuth();await sdk.signOut(auth);
+ sessionStorage.removeItem("chatink-crypt-token");sessionStorage.removeItem("chatink-token-type");
+ location.reload();
+}
+window.chatInkSubmitReport=appSubmitReport;
+window.chatInkRequestDeletion=appRequestDeletion;
+window.chatInkSignOut=appSignOut;
+window.addEventListener("chatink-settings-saved",event=>{
+ const values=event.detail||{};
+ if(!token())return;
+ const allowed=["lang","country","theme","notif","priv","online","voice","loc","flt","blocked"];
+ const settings={};for(const key of allowed)if(values[key]!==undefined)settings[key]=values[key];
+ appSettingsBusy=true;
+ api("/api/chatink/settings",{method:"PUT",body:JSON.stringify(settings)})
+  .then(result=>{appSettings=result.settings||settings})
+  .catch(error=>{console.warn("Chat Ink settings save",error);appNotify("Synchronisation des paramètres impossible : "+error.message)})
+  .finally(()=>{appSettingsBusy=false});
+});
+const appProfileAvatarUpload=async file=>{
+ if(!file||!file.type.match(/^image\/(jpeg|png|webp)$/))throw new Error("Choisis une photo JPG, PNG ou WebP.");
+ if(file.size>5_000_000)throw new Error("La photo de profil doit faire 5 Mo maximum.");
+ const session=await api("/api/chatink/profile/avatar-upload-session",json("POST",{filename:file.name,content_type:file.type,size:file.size}));
+ const response=await fetch(session.upload_url,{method:"PUT",headers:{"Content-Range":"bytes 0-"+(file.size-1)+"/"+file.size,"Content-Type":file.type},body:file});
+ if(!response.ok)throw new Error("Envoi de la photo impossible ("+response.status+"). Vérifie Firebase Storage.");
+ return session.storage_path;
+};
 function appUpdateProfile(){
  const name=$("profName")?.value.trim()||me?.display_name||"Utilisateur";
  const bio=$("profBio")?.value.trim()||"";
  if(!me)throw new Error("Connecte-toi avec Google.");
  if(!/^[a-z0-9_.]{3,30}$/i.test(me.username||""))throw new Error("Ton nom d’utilisateur doit être configuré dans Mon profil depuis Messages.");
  const selected=[...document.querySelectorAll("[data-lang].on")].map(x=>x.dataset.lang);
- const body={username:me.username,display_name:name,bio,about:me.about||"",location:me.location||"",website:me.website||""};
+ const body={username:me.username,display_name:name,bio,about:$("profAbout")?.value.trim()||me.about||"",location:$("profLocation")?.value.trim()||me.location||"",website:$("profWebsite")?.value.trim()||me.website||"",languages:selected};
  await api("/api/chatink/profile",{method:"PUT",body:JSON.stringify(body)});
  me={...me,display_name:name,bio,languages:selected};appNotify("Profil enregistré dans ton compte Firebase.");return me;
 }
@@ -679,6 +742,11 @@ async function appMountProfile(){
  try{
   const d=await api("/api/chatink/profile");me=d.profile||me;
   const name=$("profName"),bio=$("profBio");if(name)name.value=me.display_name||"";if(bio)bio.value=me.bio||"";
+  const cover=root.querySelector(".profile-cover"),avatarBox=cover?.querySelector(".pav");
+  if(avatarBox&&me.avatar_url){avatarBox.style.backgroundImage='url("'+String(me.avatar_url).replace(/["\\]/g,"")+'")';avatarBox.style.backgroundSize="cover";avatarBox.style.backgroundPosition="center"}
+  if(cover&&!root.querySelector("#hiProfilePhoto")){const photo=document.createElement("div");photo.className="ci-hybrid-card";photo.innerHTML='<label class="ci-fields"><span>Photo de profil (JPG, PNG ou WebP · 5 Mo max.)</span><input id="hiProfilePhoto" type="file" accept="image/jpeg,image/png,image/webp"></label>';cover.insertAdjacentElement("afterend",photo);photo.querySelector("input").addEventListener("change",async event=>{const file=event.target.files?.[0];if(!file)return;try{const path=await appProfileAvatarUpload(file);await api("/api/chatink/profile",{method:"PUT",body:JSON.stringify({username:me.username,display_name:$("profName")?.value||me.display_name,bio:$("profBio")?.value||me.bio||"",about:$("profAbout")?.value||me.about||"",location:$("profLocation")?.value||me.location||"",website:$("profWebsite")?.value||me.website||"",languages:me.languages||[],avatar_path:path})});const data=await api("/api/chatink/profile");me=data.profile;appNotify("Photo de profil mise à jour.");appMountProfile().catch(()=>{})}catch(error){appNotify(error.message)}})}
+  if(!root.querySelector("#hiProfileExtra")){const panel=document.createElement("div");panel.id="hiProfileExtra";panel.className="ci-hybrid-card";panel.innerHTML='<label class="ci-fields">Présentation détaillée<textarea id="profAbout" maxlength="500" rows="3" placeholder="Parle de tes centres d’intérêt…"></textarea></label><label class="ci-fields">Ville ou région<input id="profLocation" maxlength="100" placeholder="Ex. Bukavu"></label><label class="ci-fields">Site web<input id="profWebsite" maxlength="180" type="url" placeholder="https://…"></label><div class="ci-hybrid-muted">Nom d’utilisateur : @'+esc(me.username||"")+'</div>';const info=root.querySelector("#profBio");info?.parentElement?.insertAdjacentElement("afterend",panel);$("profAbout").value=me.about||"";$("profLocation").value=me.location||"";$("profWebsite").value=me.website||""}
+  root.querySelectorAll("[data-lang]").forEach(button=>button.classList.toggle("on",(me.languages||[]).includes(button.dataset.lang)));
   const stats=root.querySelectorAll(".profile-cover .stat b");
   if(stats[0])stats[0].textContent=String(me.followers_count||0);
   if(stats[1])stats[1].textContent=String(me.following_count||0);
@@ -714,9 +782,7 @@ async function appLoadSettings(){
   if(merged.notif)document.documentElement.dataset.notif=merged.notif;
  }catch(error){console.warn("Chat Ink settings",error)}
 }
-const appStorageSet=Storage.prototype.setItem;
-Storage.prototype.setItem=function(key,value){appStorageSet.call(this,key,value);if(key==="chatink-settings"&&!appSettingsBusy&&token())setTimeout(()=>appSyncSettingsToServer().catch(()=>{}),0)};
-function mount(){ensureGoogleButton();mountTabs();if(document.querySelector(".ci-profile-page"))augmentProfile().catch(()=>{});if(document.querySelector(".top.home-head"))homeFeed().catch(()=>{});mountCallButtons();if(token()){initAuth();appLoadSettings().catch(()=>{});appMountFeed().catch(()=>{});appMountLlink();appMountProfile().catch(()=>{});appMountPlaces().catch(()=>{});appMountMap().catch(()=>{});appMountStudio()}}
+function mount(){ensureGoogleButton();appWatchPublishModal();mountTabs();if(document.querySelector(".ci-profile-page"))augmentProfile().catch(()=>{});if(document.querySelector(".top.home-head"))homeFeed().catch(()=>{});mountCallButtons();if(token()){initAuth();appLoadSettings().catch(()=>{});appMountFeed().catch(()=>{});appMountLlink();appMountProfile().catch(()=>{});appMountPlaces().catch(()=>{});appMountMap().catch(()=>{});appMountStudio()}}
 const observer=new MutationObserver(mount);const root=$("v");if(root)observer.observe(root,{childList:true,subtree:true});observer.observe(document.body,{childList:true});mount();
 document.addEventListener("click",async event=>{
  const googleButton=event.target.closest("#ciGoogleLogin");
