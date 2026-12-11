@@ -6,7 +6,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from llink_api.api.routes import agent, attachment, chat, chatink, crypt_console, data, health, history, internal, library, live, media, planner, usage, users, work, work_tools
+from llink_api.api.routes import agent, attachment, chat, chatink, chatink_social, crypt_console, data, health, history, internal, library, live, media, planner, usage, users, work, work_tools
 from llink_api.config import get_settings
 from llink_api.middleware import RequestBodyLimitMiddleware
 
@@ -38,6 +38,7 @@ def create_app() -> FastAPI:
     application.include_router(internal.router)
     application.include_router(users.router)
     application.include_router(chatink.router)
+    application.include_router(chatink_social.router)
     application.include_router(crypt_console.router)
     application.include_router(chat.router)
     application.include_router(agent.router)
