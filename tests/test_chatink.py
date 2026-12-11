@@ -189,3 +189,17 @@ def test_chatink_social_mutations_require_authentication():
         },
     )
     assert response.status_code == 401
+
+
+def test_chatink_profile_page_keeps_the_original_form_and_all_profile_fields(client):
+    page = client.get("/chatink/").text
+    for field in ("profUsername", "profName", "profBio", "profAbout", "profLocation", "profWebsite", "profAvatarFile"):
+        assert f'id="{field}"' in page
+    assert "data-profile-save" in page
+
+
+def test_chatink_settings_schema_persists_connection_alert_preference():
+    from llink_api.api.routes.chatink_social import ChatInkSettingsUpdate
+
+    payload = ChatInkSettingsUpdate(alert=True, online=False, lang="fr")
+    assert payload.model_dump(exclude_unset=True) == {"alert": True, "online": False, "lang": "fr"}
