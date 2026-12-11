@@ -203,3 +203,11 @@ def test_chatink_settings_schema_persists_connection_alert_preference():
 
     payload = ChatInkSettingsUpdate(alert=True, online=False, lang="fr")
     assert payload.model_dump(exclude_unset=True) == {"alert": True, "online": False, "lang": "fr"}
+
+
+def test_chatink_hybrid_uses_one_profile_mount_without_duplicate_profile_panels():
+    source = TestClient(app).get("/chatink/hybrid.js").text
+    assert source.count("async function appMountProfile(){") == 1
+    assert "hiProfileExtra" not in source
+    assert "hiProfilePhoto" not in source
+    assert "function renderMyProfileEditor()" not in TestClient(app).get("/chatink/").text
