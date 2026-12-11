@@ -2,6 +2,9 @@
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
 
 from llink_api.api.routes import agent, attachment, chat, chatink, crypt_console, data, health, history, internal, library, live, media, planner, usage, users, work, work_tools
 from llink_api.config import get_settings
@@ -48,6 +51,36 @@ def create_app() -> FastAPI:
     application.include_router(usage.router)
     application.include_router(work.router)
     application.include_router(work_tools.router)
+
+    # Chat Ink est servi depuis le même processus Render que Llink.
+    # Les morceaux HTML sont des assets applicatifs versionnés, pas des fichiers utilisateurs.
+    chatink_dir = Path(__file__).resolve().parent / "chatink_web"
+
+    @application.get("/chatink", include_in_schema=False)
+    async def chatink_root_redirect():
+        return RedirectResponse(url="/chatink/", status_code=307)
+
+    @application.get("/chatink/", response_class=HTMLResponse, include_in_schema=False)
+    async def chatink_web_app():
+        try:
+            parts = sorted(chatink_dir.glob("index.html.part*"))
+            if not parts:
+                raise FileNotFoundError("ChatInk web assets are missing.")
+            html = "".join(part.read_text(encoding="utf-8") for part in parts)
+        except Exception:
+            return HTMLResponse(
+                content="<!doctype html><html lang='fr'><meta charset='utf-8'><title>Chat Ink</title><h1>Chat Ink est temporairement indisponible.</h1></html>",
+                status_code=503,
+                headers={"Cache-Control": "no-store"},
+            )
+        return HTMLResponse(content=html, headers={"Cache-Control": "no-cache"})
+
+    application.mount(
+        "/chatink",
+        StaticFiles(directory=str(chatink_dir), html=False),
+        name="chatink-pwa-assets",
+    )
+
     return application
 
 
