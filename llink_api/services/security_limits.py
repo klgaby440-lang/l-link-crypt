@@ -78,6 +78,14 @@ DEFAULT_POLICIES: dict[tuple[str, bool], QuotaPolicy] = {
     ("chatink_send", True): QuotaPolicy(30, 1500),
     ("chatink_receive", True): QuotaPolicy(90, 20000),
     ("chatink_delivery", True): QuotaPolicy(30, 1500),
+    ("chatink_follow", True): QuotaPolicy(30, 500),
+    ("chatink_followers", True): QuotaPolicy(30, 1000),
+    ("chatink_contacts", True): QuotaPolicy(30, 1000),
+    ("chatink_groups", True): QuotaPolicy(15, 300),
+    ("chatink_post_upload", True): QuotaPolicy(8, 100),
+    ("chatink_posts", True): QuotaPolicy(30, 1500),
+    ("chatink_communities", True): QuotaPolicy(20, 500),
+    ("chatink_calls", True): QuotaPolicy(30, 2000),
 }
 
 _memory_lock = threading.Lock()
