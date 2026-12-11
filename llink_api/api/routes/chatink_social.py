@@ -705,7 +705,7 @@ async def get_chatink_community_posts(
     if data.get("visibility") == "private" and not member:
         raise HTTPException(status_code=403, detail="Cette communauté est privée.")
     rows = db.collection("chatink_posts").where("community_id", "==", community_id).limit(100).stream()
-    rows = list(rows)
+    rows = [row for row in rows if _post_visible_to(db, row.to_dict() or {}, uid)]
     rows.sort(key=lambda row: (row.to_dict() or {}).get("created_at") or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
     return {"posts": [_post_view(db, row, uid) for row in rows[:60]]}
 
