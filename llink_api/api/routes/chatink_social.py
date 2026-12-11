@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from google.api_core.exceptions import AlreadyExists
+from firebase_admin import auth as firebase_auth
 
 from llink_api.database import get_db
 from llink_api.security import require_authenticated_user
@@ -55,6 +56,39 @@ class PostCreate(BaseModel):
     media_paths: list[str] = Field(default_factory=list, max_length=10)
     visibility: str = Field(default="public", pattern="^(public|followers)$")
     community_id: str | None = Field(default=None, max_length=64)
+    place_id: str | None = Field(default=None, max_length=64)
+
+
+class PlaceCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=140)
+    address: str = Field(default="", max_length=350)
+    category: str = Field(default="place", max_length=60)
+    city: str = Field(default="", max_length=100)
+    country: str = Field(default="", max_length=100)
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    external_id: str = Field(default="", max_length=120)
+    description: str = Field(default="", max_length=500)
+
+
+class ChatInkSettingsUpdate(BaseModel):
+    lang: str | None = Field(default=None, pattern="^(fr|en|es|sw)$")
+    country: int | None = Field(default=None, ge=0, le=1000)
+    theme: str | None = Field(default=None, pattern="^(light|dark|system)$")
+    notif: str | None = Field(default=None, pattern="^(all|msg|off)$")
+    priv: str | None = Field(default=None, pattern="^(all|fol|me)$")
+    online: bool | None = None
+    voice: str | None = Field(default=None, pattern="^(ok|no)$")
+    loc: str | None = Field(default=None, pattern="^(sel|none)$")
+    flt: str | None = Field(default=None, pattern="^(strict|std|off)$")
+    blocked: list[str] | None = Field(default=None, max_length=300)
+
+
+class ContentReportCreate(BaseModel):
+    reason: str = Field(min_length=2, max_length=80)
+    target_type: str = Field(pattern="^(post|user|comment|place)$")
+    target_id: str = Field(min_length=1, max_length=128)
+    details: str = Field(default="", max_length=1000)
 
 
 class CommentCreate(BaseModel):
@@ -198,6 +232,7 @@ def _post_view(db: Any, row: Any, viewer_uid: str) -> dict:
         "media": media,
         "visibility": post.get("visibility", "public"),
         "community_id": post.get("community_id"),
+        "place_id": post.get("place_id"),
         "created_at": post.get("created_at"),
         "author": {
             "username": profile.get("username", ""),
@@ -444,6 +479,13 @@ async def create_chatink_post(
         blob = bucket.blob(path)
         media.append({"storage_path": path, "content_type": blob.content_type or "application/octet-stream", "size": int(blob.size or 0)})
     community_id = payload.community_id
+    if payload.place_id:
+        place = db.collection("chatink_places").document(payload.place_id).get()
+        if not place.exists:
+            raise HTTPException(status_code=404, detail="Lieu introuvable.")
+        place_data = place.to_dict() or {}
+        if place_data.get("visibility") == "private" and place_data.get("owner_uid") != uid:
+            raise HTTPException(status_code=403, detail="Ce lieu n’est pas accessible.")
     if community_id:
         community = db.collection("chatink_communities").document(community_id).get()
         if not community.exists:
@@ -455,6 +497,7 @@ async def create_chatink_post(
     post = {
         "id": ref.id, "author_uid": uid, "caption": payload.caption.strip(),
         "media": media, "visibility": payload.visibility, "community_id": community_id,
+        "place_id": payload.place_id,
         "created_at": _now(), "updated_at": _now(),
     }
     ref.set(post)
@@ -828,3 +871,239 @@ async def update_chatink_call_state(
     ref.update({"state": payload.state, "updated_at": _now()})
     ref.collection("signals").document().set({"from_uid": uid, "kind": payload.state, "payload": {}, "created_at": _now()})
     return {"state": payload.state}
+
+
+# Préférences persistées dans le même Firestore que Llink/Chat Ink.
+_SETTINGS_DEFAULTS = {
+    "lang": "fr", "country": 1, "theme": "dark", "notif": "all",
+    "priv": "all", "online": True, "voice": "no", "loc": "sel",
+    "flt": "std", "blocked": [],
+}
+
+
+@router.get("/settings")
+async def get_chatink_settings(
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_settings")
+    ref = db.collection("chatink_settings").document(_uid(user))
+    snap = ref.get()
+    saved = snap.to_dict() or {}
+    return {"settings": {**_SETTINGS_DEFAULTS, **saved}}
+
+
+@router.put("/settings")
+async def update_chatink_settings(
+    payload: ChatInkSettingsUpdate,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_settings")
+    changes = payload.model_dump(exclude_unset=True)
+    if "blocked" in changes:
+        changes["blocked"] = sorted({str(x).strip().lower() for x in changes["blocked"] if str(x).strip()})[:300]
+    ref = db.collection("chatink_settings").document(_uid(user))
+    ref.set({**changes, "updated_at": _now()}, merge=True)
+    current = ref.get().to_dict() or {}
+    return {"settings": {**_SETTINGS_DEFAULTS, **current}}
+
+
+@router.get("/saved")
+async def list_chatink_saved_posts(
+    request: Request,
+    limit: int = 60,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_saved")
+    uid = _uid(user)
+    rows = db.collection("chatink_profiles").document(uid).collection("saved_posts").limit(max(1, min(limit, 100))).stream()
+    posts = []
+    for saved in rows:
+        row = db.collection("chatink_posts").document(saved.id).get()
+        if row.exists and _post_visible_to(db, row.to_dict() or {}, uid):
+            posts.append(_post_view(db, row, uid))
+    posts.sort(key=lambda item: item.get("created_at") or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+    return {"posts": posts}
+
+
+@router.post("/posts/{post_id}/save")
+async def save_chatink_post(
+    post_id: str,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_saved")
+    uid = _uid(user)
+    ref = db.collection("chatink_posts").document(post_id)
+    snap = ref.get()
+    if not snap.exists:
+        raise HTTPException(status_code=404, detail="Publication introuvable.")
+    if not _post_visible_to(db, snap.to_dict() or {}, uid):
+        raise HTTPException(status_code=403, detail="Tu ne peux pas enregistrer cette publication.")
+    db.collection("chatink_profiles").document(uid).collection("saved_posts").document(post_id).set({"post_id": post_id, "created_at": _now()}, merge=True)
+    return {"saved": True}
+
+
+@router.delete("/posts/{post_id}/save")
+async def unsave_chatink_post(
+    post_id: str,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_saved")
+    db.collection("chatink_profiles").document(_uid(user)).collection("saved_posts").document(post_id).delete()
+    return {"saved": False}
+
+
+@router.post("/places", status_code=201)
+async def save_chatink_place(
+    payload: PlaceCreate,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_places")
+    uid = _uid(user)
+    existing = None
+    if payload.external_id:
+        rows = db.collection("chatink_places").where("external_id", "==", payload.external_id).limit(1).stream()
+        existing = next(iter(rows), None)
+    ref = existing.reference if existing is not None else db.collection("chatink_places").document()
+    current = (existing.to_dict() or {}) if existing is not None else {}
+    data = {
+        **current,
+        "id": ref.id, "name": payload.name.strip(), "address": payload.address.strip(),
+        "category": payload.category.strip(), "city": payload.city.strip(),
+        "country": payload.country.strip(), "latitude": float(payload.latitude),
+        "longitude": float(payload.longitude), "external_id": payload.external_id.strip(),
+        "description": payload.description.strip(), "owner_uid": current.get("owner_uid") or uid,
+        "visibility": "public", "updated_at": _now(), "created_at": current.get("created_at") or _now(),
+    }
+    ref.set(data, merge=True)
+    return {"place": {k: data[k] for k in ("id", "name", "address", "category", "city", "country", "latitude", "longitude", "external_id", "description")}}
+
+
+@router.get("/places")
+async def list_chatink_places(
+    request: Request,
+    limit: int = 80,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_places")
+    uid = _uid(user)
+    rows = list(db.collection("chatink_places").limit(max(1, min(limit, 150))).stream())
+    result = []
+    for row in rows:
+        item = row.to_dict() or {}
+        if item.get("visibility") == "private" and item.get("owner_uid") != uid:
+            continue
+        result.append({
+            "id": row.id, "name": item.get("name", ""), "address": item.get("address", ""),
+            "category": item.get("category", ""), "city": item.get("city", ""),
+            "country": item.get("country", ""), "latitude": item.get("latitude"),
+            "longitude": item.get("longitude"), "external_id": item.get("external_id", ""),
+            "description": item.get("description", ""),
+            "memories_count": sum(1 for _ in db.collection("chatink_posts").where("place_id", "==", row.id).limit(500).stream()),
+            "saved_by_me": db.collection("chatink_profiles").document(uid).collection("saved_places").document(row.id).get().exists,
+        })
+    result.sort(key=lambda item: item["name"].lower())
+    return {"places": result}
+
+
+@router.get("/places/{place_id}/posts")
+async def get_chatink_place_posts(
+    place_id: str,
+    request: Request,
+    limit: int = 60,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_memories")
+    uid = _uid(user)
+    place = db.collection("chatink_places").document(place_id).get()
+    if not place.exists:
+        raise HTTPException(status_code=404, detail="Lieu introuvable.")
+    rows = list(db.collection("chatink_posts").where("place_id", "==", place_id).limit(150).stream())
+    rows = [row for row in rows if _post_visible_to(db, row.to_dict() or {}, uid)]
+    rows.sort(key=lambda row: (row.to_dict() or {}).get("created_at") or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+    return {"posts": [_post_view(db, row, uid) for row in rows[:max(1, min(limit, 100))]]}
+
+
+@router.post("/places/{place_id}/save")
+async def save_chatink_place_to_profile(
+    place_id: str,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_places")
+    if not db.collection("chatink_places").document(place_id).get().exists:
+        raise HTTPException(status_code=404, detail="Lieu introuvable.")
+    db.collection("chatink_profiles").document(_uid(user)).collection("saved_places").document(place_id).set({"place_id": place_id, "created_at": _now()}, merge=True)
+    return {"saved": True}
+
+
+@router.post("/users/{username}/endorsements")
+async def endorse_chatink_user(
+    username: str,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_endorse")
+    uid = _uid(user)
+    target = _profile_by_username(db, username)
+    target_uid = str(target.get("uid") or "")
+    if not target_uid or target_uid == uid:
+        raise HTTPException(status_code=422, detail="Recommandation invalide.")
+    ref = db.collection("chatink_profiles").document(target_uid).collection("endorsements").document(uid)
+    ref.set({"uid": uid, "created_at": _now()}, merge=True)
+    return {"endorsed": True, "count": sum(1 for _ in db.collection("chatink_profiles").document(target_uid).collection("endorsements").limit(500).stream())}
+
+
+@router.post("/reports", status_code=201)
+async def create_chatink_report(
+    payload: ContentReportCreate,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_reports")
+    ref = db.collection("chatink_reports").document()
+    ref.set({
+        "id": ref.id, "reporter_uid": _uid(user), "target_type": payload.target_type,
+        "target_id": payload.target_id.strip(), "reason": payload.reason.strip(),
+        "details": payload.details.strip(), "status": "received", "created_at": _now(),
+    })
+    return {"report_id": ref.id, "status": "received"}
+
+
+@router.post("/account/deletion-request", status_code=201)
+async def request_chatink_account_deletion(
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_settings")
+    ref = db.collection("chatink_account_deletion_requests").document(_uid(user))
+    ref.set({"uid": _uid(user), "status": "requested", "created_at": _now()}, merge=True)
+    return {"status": "requested", "message": "Demande de suppression enregistrée. Le compte est conservé jusqu’à validation sécurisée."}
