@@ -75,7 +75,7 @@ def test_chatink_uses_main_messages_and_home_search_without_floating_duplicate()
     assert 'id="ciLive"' not in page
     assert 'id="ciText"' not in page
     assert "ciHomeSearch" in page
-    assert "ciAvatarFile" in page
+    assert 'id="profAvatarFile"' in page
     assert "data-ci-start-chat" in page
 
 
