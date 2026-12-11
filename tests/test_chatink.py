@@ -30,3 +30,15 @@ def test_chatink_password_hash_uses_salt():
     different = _standalone_password_hash("another-long-password", salt)
     assert first == second
     assert first != different
+
+
+def test_chatink_pwa_is_served_from_llink():
+    client = TestClient(app)
+    page = client.get("/chatink/")
+    assert page.status_code == 200
+    assert "Chat Ink" in page.text
+    manifest = client.get("/chatink/manifest.webmanifest")
+    assert manifest.status_code == 200
+    assert manifest.json()["display"] == "standalone"
+    service_worker = client.get("/chatink/sw.js")
+    assert service_worker.status_code == 200
