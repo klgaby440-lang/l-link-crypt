@@ -21,12 +21,13 @@ async function ensureFirebaseAuth(){
   authSdk.onAuthStateChanged(firebaseAuth,async user=>{
    firebaseUser=user||null;
    if(user){
+    const previousType=sessionStorage.getItem("chatink-token-type");
     try{
      const idToken=await user.getIdToken();
      sessionStorage.setItem("chatink-crypt-token",idToken);
      sessionStorage.setItem("chatink-token-type","firebase");
+     if(previousType!=="firebase"){location.reload();return;}
     }catch(error){console.warn("Chat Ink Firebase token",error)}
-    if(!currentProfile){openWorkspace().catch(error=>{showAuthError(error.message)})}
    }else if(sessionStorage.getItem("chatink-token-type")==="firebase"){
     sessionStorage.removeItem("chatink-crypt-token");
     sessionStorage.removeItem("chatink-token-type");
@@ -48,12 +49,12 @@ async function accessToken(){
 }
 async function signInWithGoogle(){
  const {auth,sdk}=await ensureFirebaseAuth();
- const credential=await sdk.signInWithPopup(auth,firebaseProvider);
+ const credential=auth.currentUser?{user:auth.currentUser}:await sdk.signInWithPopup(auth,firebaseProvider);
  firebaseUser=credential.user;
  const idToken=await credential.user.getIdToken(true);
  sessionStorage.setItem("chatink-crypt-token",idToken);
  sessionStorage.setItem("chatink-token-type","firebase");
- await openWorkspace();
+ location.reload();
 }
 function showAuthError(message){
  const error=$("ciAuthError");if(error)error.textContent=message;
@@ -212,5 +213,6 @@ if(b.id==="hiGroupSend"){event.preventDefault();event.stopImmediatePropagation()
 if(b.hasAttribute("data-hi-go-feed")){event.preventDefault();event.stopImmediatePropagation();document.querySelector('.dk[data-p="messages"]')?.click();setTimeout(()=>document.querySelector('.ci-hybrid-tabs [data-hi-tab="feed"]')?.click(),120);return}
 }catch(e){status(e.message);console.warn("Chat Ink hybrid",e)}},true);
 document.addEventListener("keydown",event=>{if(event.target?.id==="hiGroupText"&&event.key==="Enter"&&!event.shiftKey){event.preventDefault();sendGroup().catch(e=>status(e.message))}});
+ensureFirebaseAuth().catch(error=>console.warn("Chat Ink Firebase initialisation",error));
 if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
 })();
