@@ -155,6 +155,7 @@ def test_chatink_post_visibility_respects_followers(monkeypatch):
 
     monkeypatch.setattr(chatink_social, "_is_following", lambda *_: False)
     monkeypatch.setattr(chatink_social, "_profile_is_visible", lambda *_: True)
+    monkeypatch.setattr(chatink_social, "_profile_privacy", lambda *_: "all")
     assert chatink_social._post_visible_to(None, {"author_uid": "a", "visibility": "public"}, "b")
     assert not chatink_social._post_visible_to(None, {"author_uid": "a", "visibility": "followers"}, "b")
     assert not chatink_social._post_visible_to(None, {"author_uid": "a", "visibility": "private"}, "b")
