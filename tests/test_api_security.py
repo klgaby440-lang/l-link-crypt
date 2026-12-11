@@ -316,7 +316,7 @@ def test_manageink_sso_token_fails_closed_without_shared_secret(monkeypatch):
         ("chatink_post_upload", True, 8, 100),
         ("chatink_posts", True, 30, 1500),
         ("chatink_communities", True, 20, 500),
-        ("chatink_calls", True, 30, 2000),
+        ("chatink_calls", True, 90, 10000),
     ],
 )
 def test_chatink_quota_policies_are_defined(
