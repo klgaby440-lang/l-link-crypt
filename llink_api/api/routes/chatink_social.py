@@ -25,6 +25,7 @@ from llink_api.api.routes.chatink import (
     _conversation_ref,
     _ensure_bucket_cors,
     _ensure_profile,
+    _profile_is_visible,
     _require_db,
     _uid,
 )
@@ -187,9 +188,7 @@ def _post_visible_to(db: Any, post: dict, viewer_uid: str) -> bool:
             return False
         if visibility not in {"public", "followers"}:
             return False
-        settings = db.collection("chatink_settings").document(author_uid).get()
-        privacy = str((settings.to_dict() or {}).get("priv") or "all")
-        if privacy == "me" or (privacy == "fol" and not _is_following(db, viewer_uid, author_uid)):
+        if not _profile_is_visible(db, author_uid, viewer_uid):
             return False
     community_id = post.get("community_id")
     if community_id:
