@@ -57,6 +57,7 @@ class PostCreate(BaseModel):
     visibility: str = Field(default="public", pattern="^(public|followers)$")
     community_id: str | None = Field(default=None, max_length=64)
     place_id: str | None = Field(default=None, max_length=64)
+    category: str = Field(default="all", pattern="^(all|learning|laugh|inspiration|relax)$")
 
 
 class PlaceCreate(BaseModel):
@@ -238,6 +239,7 @@ def _post_view(db: Any, row: Any, viewer_uid: str) -> dict:
         "visibility": post.get("visibility", "public"),
         "community_id": post.get("community_id"),
         "place_id": post.get("place_id"),
+        "category": post.get("category", "all"),
         "created_at": post.get("created_at"),
         "author": {
             "username": profile.get("username", ""),
@@ -502,7 +504,7 @@ async def create_chatink_post(
     post = {
         "id": ref.id, "author_uid": uid, "caption": payload.caption.strip(),
         "media": media, "visibility": payload.visibility, "community_id": community_id,
-        "place_id": payload.place_id,
+        "place_id": payload.place_id, "category": payload.category,
         "created_at": _now(), "updated_at": _now(),
     }
     ref.set(post)
@@ -513,6 +515,7 @@ async def create_chatink_post(
 async def get_chatink_feed(
     request: Request,
     limit: int = 30,
+    category: str | None = None,
     user: dict = Depends(require_authenticated_user),
     db: Any | None = Depends(get_db),
 ):
@@ -525,6 +528,8 @@ async def get_chatink_feed(
     following = {row.id for row in following_rows}
     for row in rows:
         post = row.to_dict() or {}
+        if category and category != "all" and str(post.get("category") or "all") != category:
+            continue
         author_uid = str(post.get("author_uid") or "")
         community_id = post.get("community_id")
         visible = post.get("visibility", "public") == "public" or author_uid == uid or author_uid in following
