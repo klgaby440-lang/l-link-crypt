@@ -197,7 +197,7 @@ const t=s=>{const r=DT[s],i=li.indexOf(S.lang);return r&&r[i]||s};
 const LAB=['Langue de l’application','Pays','Thème clair ou sombre','Notifications','Confidentialité','Gestion de la voix','Localisation','Lieux et souvenirs','Comptes liés','Aide et conditions','Sécurité et vérification','Modération'];
 const CO=['France','République démocratique du Congo','Belgique','Canada','Suisse','Sénégal','Côte d’Ivoire','Maroc'];
 const RS=['Spam','Contenu inapproprié','Harcèlement','Usurpation d’identité','Autre'];
-const VAL=n=>[LN[S.lang],CO[S.country],t({light:'Clair',dark:'Sombre',system:'Selon le téléphone'}[S.theme]),t({all:'Toutes les notifications',msg:'Messages uniquement',off:'Désactivées'}[S.notif]),t({all:'Tout le monde',fol:'Abonnés',me:'Privé'}[S.priv]),t(S.voice==='ok'?'Activée':'Désactivée'),t(S.loc==='sel'?'Activée':'Désactivée'),null,Object.keys(S.linked).filter(k=>S.linked[k]).join(' · ')||'Google · Apple',null,t(S.tfa?'Activée':'Désactivée'),t({strict:'Strict',std:'Standard',off:'Désactivé'}[S.flt])][n];
+const VAL=n=>[LN[S.lang],CO[S.country],t({light:'Clair',dark:'Sombre',system:'Selon le téléphone'}[S.theme]),t({all:'Toutes les notifications',msg:'Messages uniquement',off:'Désactivées'}[S.notif]),t({all:'Tout le monde',fol:'Abonnés',me:'Privé'}[S.priv]),t(S.voice==='ok'?'Activée':'Désactivée'),t(S.loc==='sel'?'Activée':'Désactivée'),null,Object.keys(S.linked).filter(k=>S.linked[k]).join(' · ')||'Compte CRYPT',null,t(S.tfa?'Activée':'Désactivée'),t({strict:'Strict',std:'Standard',off:'Désactivé'}[S.flt])][n];
 /* thème */
 const mq=matchMedia('(prefers-color-scheme: dark)');
 function applyTheme(){const e=S.theme==='system'?(mq.matches?'dark':'light'):S.theme;R.dataset.theme=S.theme;R.dataset.eff=e;let m=document.querySelector('meta[name=theme-color]');if(!m){m=document.createElement('meta');m.name='theme-color';document.head.appendChild(m)}m.content=e==='light'?'#f5f5f2':'#171816';try{worldMapInstance&&worldMapInstance.setStyle('https://tiles.openfreemap.org/styles/'+(e==='light'?'positron':'dark'))}catch(_){}}
@@ -231,9 +231,9 @@ function body(){const n=cur;
  if(n===5)return op('voice:ok','Autoriser ma voix avec consentement',S.voice==='ok')+op('voice:no','Ne pas utiliser ma voix',S.voice==='no')+tx('Ta voix n’est jamais utilisée sans ton accord explicite.');
  if(n===6)return op('loc:sel','Associer les lieux sélectionnés',S.loc==='sel')+op('loc:none','Ne partager aucun lieu',S.loc==='none')+go('geo','Utiliser ma position','locate');
  if(n===7)return go('view:souv','Voir mes souvenirs','pin')+go('view:mem','Gérer les souvenirs','trash');
- if(n===8){const account=window.auth?.currentUser;return tx(account?'Compte Google connecté : '+(account.email||account.displayName||'session active'):'Aucun compte Google connecté.')+go('account:refresh','Actualiser la session Google','refresh-cw')+go('account:signout','Se déconnecter de Chat Ink','log-out')}
+ if(n===8){const account=window.chatInkCryptAccount||(()=>{try{return JSON.parse(sessionStorage.getItem('chatink-crypt-account')||'null')}catch(e){return null}})();return tx(account?'Compte CRYPT connecté : '+(account.full_name||account.email||account.crypt_id||'session active'):'Aucun compte CRYPT connecté.')+go('account:refresh','Vérifier la session CRYPT','refresh-cw')+go('account:signout','Se déconnecter de Chat Ink','log-out')}
  if(n===9)return go('view:help','Centre d’aide','help')+go('view:terms','Conditions d’utilisation','book');
- if(n===10)return tx('L’authentification et la vérification en deux étapes sont gérées par le compte Google associé à Llink. Les alertes ci-dessous sont enregistrées dans Chat Ink.')+sw('alert','Alertes de connexion',S.alert)+go('account:reauth','Actualiser la vérification Google','shield-check');
+ if(n===10)return tx('La connexion et le mot de passe sont gérés par ton compte CRYPT. Pour modifier ton mot de passe ou les informations de sécurité, utilise les réglages de ton compte CRYPT.')+sw('alert','Alertes de connexion',S.alert);
  if(n===11)return[['strict','Strict'],['std','Standard'],['off','Désactivé']].map(([k,l])=>op('flt:'+k,l,S.flt===k)).join('')+tx('Utilisateurs bloqués · les noms d’utilisateur bloqués ne pourront pas voir ton profil ni t’envoyer de message.')+`<input id="sxBlockUsername" placeholder="Nom d’utilisateur à bloquer"><button class="sx-opt" data-sx="block:add"><span>Bloquer ce membre</span>${ic('user-x')}</button>`+(S.blocked||[]).map(u=>`<button class="sx-opt" data-sx="blk:${u}"><span>@${u}<small>Toucher pour débloquer</small></span>${ic('user-check')}</button>`).join('')+tx('Historique des signalements')+(S.reports.length?S.reports.map(r=>`<div class="sx-opt"><span>${r.r}<small>${r.d}</small></span></div>`).join(''):tx('Aucun signalement.'));
  return''}
 function render(){const T=cur===-2?'Signaler':cur===-3?'Supprimer mon compte':LAB[cur];$('#sh').innerHTML=`<div class="edh"><button class="ic" data-sx="${sub?'back':'close'}">${ic(sub?'chevL':'close')}</button><b>${t(T)}</b><span style="width:42px"></span></div><div class="sx-body">${body()}</div>`;const s=$('#sheet');s.classList.add('on');s.onclick=e=>{if(e.target===s)s.classList.remove('on')};$('#sh').onclick=null}
@@ -253,9 +253,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-setting],[
  else if(['theme','notif','priv','voice','loc','flt'].includes(a))S[a]=v;
  else if(['online','tfa','alert'].includes(a))S[a]=S[a]?0:1;
  else if(a==='verif')S.verif=1;
- else if(a==='account'&&v==='refresh'){const account=window.auth?.currentUser;if(!account)return toast('Connecte-toi avec ton compte Google dans Llink.');account.getIdToken(true).then(()=>toast('Session Google actualisée.')).catch(e=>toast(e.message));return}
+ else if(a==='account'&&v==='refresh'){if(!window.chatInkRefreshSession)return toast('Connecte-toi avec ton compte CRYPT depuis Messages.');window.chatInkRefreshSession().then(()=>toast('Session CRYPT vérifiée.')).catch(e=>toast(e.message));return}
  else if(a==='account'&&v==='signout'){if(!window.chatInkSignOut)return toast('Déconnexion indisponible.');window.chatInkSignOut().then(()=>{close();toast('Session Chat Ink fermée.')}).catch(e=>toast(e.message));return}
- else if(a==='account'&&v==='reauth'){const account=window.auth?.currentUser;if(!account)return toast('Aucun compte Google connecté.');account.getIdToken(true).then(()=>toast('Compte Google confirmé.')).catch(e=>toast(e.message));return}
+ else if(a==='account'&&v==='reauth'){return toast('La sécurité du compte est gérée par CRYPT.')}
  else if(a==='block'&&v==='add'){const username=$('#sxBlockUsername')?.value.trim().toLowerCase()||'';if(!/^[a-z0-9_.]{3,30}$/.test(username))return toast('Nom d’utilisateur invalide.');if(!S.blocked.includes(username))S.blocked.push(username)}
  else if(a==='blk'){const i=S.blocked.indexOf(v);i<0?S.blocked.push(v):S.blocked.splice(i,1)}
  else if(a==='memdel'){S.mz.push(+v);PL[+v][1]=0}
@@ -287,10 +287,11 @@ async function api(path,options={}){
 }
 function toastCI(message){const el=$("toast");if(el){el.textContent=message;el.classList.add("s");setTimeout(()=>el.classList.remove("s"),2200)}}
 function setToken(value,type){liveToken=value;liveAuthType=type||"crypt";sessionStorage.setItem(STORE_KEY,value);sessionStorage.setItem("chatink-token-type",liveAuthType);}
-function clearToken(){liveToken="";sessionStorage.removeItem(STORE_KEY);sessionStorage.removeItem("chatink-token-type");currentProfile=null;currentConversation=null;currentPeerUsername="";selectedAvatar=null;if(pollHandle){clearInterval(pollHandle);pollHandle=null;}if(messagePollHandle){clearInterval(messagePollHandle);messagePollHandle=null;}}
+function clearToken(){liveToken="";sessionStorage.removeItem(STORE_KEY);sessionStorage.removeItem("chatink-token-type");sessionStorage.removeItem("chatink-crypt-account");currentProfile=null;currentConversation=null;currentPeerUsername="";selectedAvatar=null;if(pollHandle){clearInterval(pollHandle);pollHandle=null;}if(messagePollHandle){clearInterval(messagePollHandle);messagePollHandle=null;}}
+if(liveToken&&liveAuthType!=="crypt")clearToken();
 function renderAuthPage(){
  const root=$("v");if(!root)return;
- root.innerHTML='<div class="wrap ci-page ci-messages-page"><section class="ci-panel"><h2 class="ci-title">Bienvenue sur Chat Ink</h2><p class="ci-muted">Utilise le même compte Google que Llink. Ton profil Chat Ink est créé automatiquement lors de ta première connexion.</p><button id="ciGoogleLogin" class="ci-action ci-secondary" type="button" style="width:100%;min-height:46px;margin:14px 0 8px;background:linear-gradient(120deg,#35c7d8,#6964e9);border:0;color:#fff;font-weight:700">Continuer avec Google</button><div id="ciAuthError" class="ci-error" role="alert"></div></section><p class="ci-muted">Tes conversations, publications, lieux et paramètres sont associés à ton identité Firebase.</p></div>';
+ root.innerHTML='<div class="wrap ci-page ci-messages-page"><section class="ci-panel"><h2 class="ci-title">Bienvenue sur Chat Ink</h2><p class="ci-muted">Connecte-toi avec ton compte CRYPT. Utilise ton adresse e-mail ou ton identifiant INK et ton mot de passe CRYPT.</p><div class="ci-fields"><label>E-mail ou identifiant INK<input id="ciCryptId" type="text" autocomplete="username" placeholder="E-mail ou INK ID" required></label><label>Mot de passe CRYPT<input id="ciCryptPassword" type="password" autocomplete="current-password" placeholder="Mot de passe" required></label></div><button id="ciCryptLogin" class="ci-action" type="button" style="width:100%;min-height:46px;margin:14px 0 8px">Se connecter avec CRYPT</button><div id="ciAuthError" class="ci-error" role="alert"></div><p class="ci-muted">Tu n’as pas encore de compte ? <a href="https://manageink.onrender.com" target="_blank" rel="noopener">Créer un compte CRYPT dans ManageInk</a>.</p></section><p class="ci-muted">Tes publications, messages, lieux, paramètres et accès L-Link utilisent la même identité CRYPT.</p></div>';
 }
 function renderMessagesPage(){
  const root=$("v");if(!root)return;
@@ -300,22 +301,15 @@ function renderMessagesPage(){
 }
 function setStatus(message){const el=$("ciStatus");if(el)el.textContent=message||"";}
 async function connectWithCrypt(){
- const identifier=$("ciCryptId").value.trim(),password=$("ciCryptPassword").value;
- if(!identifier||!password)throw new Error("Saisis ton identifiant et ton mot de passe CRYPT.");
+ const identifier=$("ciCryptId")?.value.trim()||"",password=$("ciCryptPassword")?.value||"";
+ if(!identifier||!password)throw new Error("Saisis ton adresse e-mail ou ton identifiant INK et ton mot de passe CRYPT.");
  const response=await fetch(MANAGE+"/api/chatink/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({identifier,password}),cache:"no-store"});
  const data=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error(data.detail||"Connexion CRYPT refusée.");
- setToken(data.access_token,"crypt");await openWorkspace();
-}
-async function connectWithChatInk(create){
- const email=$("ciEmail").value.trim(),password=$("ciPassword").value;
- if(!email||!password)throw new Error("Saisis ton e-mail et ton mot de passe.");
- const endpoint=create?"/api/chatink/auth/register":"/api/chatink/auth/login";
- const body=create?{email,password,display_name:(email.split("@")[0]||"Utilisateur").slice(0,80)}:{identifier:email,password};
- const response=await fetch(API+endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"});
- const data=await response.json().catch(()=>({}));
- if(!response.ok)throw new Error(data.detail||"Connexion Chat Ink impossible.");
- setToken(data.access_token,"local");await openWorkspace();
+ if(!data.access_token)throw new Error("CRYPT n’a pas retourné de session valide.");
+ setToken(data.access_token,"crypt");
+ if(data.user)sessionStorage.setItem("chatink-crypt-account",JSON.stringify(data.user));
+ await openWorkspace();
 }
 async function openWorkspace(){
  const data=await api("/api/chatink/profile");currentProfile=data.profile;
@@ -524,8 +518,7 @@ document.addEventListener("input",event=>{
 document.addEventListener("click",async event=>{
  const button=event.target.closest("button,[data-ci-user]");if(!button)return;
  try{
-  if(button.id==="ciCryptLogin"){const error=$("ciAuthError");if(error)error.textContent="";await connectWithCrypt();return}
-  if(button.id==="ciChatLogin"||button.id==="ciChatRegister"){const error=$("ciAuthError");if(error)error.textContent="";await connectWithChatInk(button.id==="ciChatRegister");return}
+  if(button.id==="ciCryptLogin"){event.preventDefault();event.stopImmediatePropagation();const error=$("ciAuthError");if(error)error.textContent="";button.disabled=true;try{await connectWithCrypt()}finally{button.disabled=false}return}
   if(button.dataset.ciUser){await openPublicProfile(button.dataset.ciUser,button.dataset.ciReturn||"messages");return}
   if(button.dataset.ciConversation){await openConversation(button.dataset.ciConversation,{username:button.dataset.ciUsername,display_name:button.querySelector("b")?.textContent||"Conversation"});return}
   if(button.dataset.ciStartChat){await startConversation(button.dataset.ciStartChat);return}
@@ -534,7 +527,7 @@ document.addEventListener("click",async event=>{
   if(button.hasAttribute("data-ci-my-profile")){renderMyProfileEditor();return}
   if(button.id==="ciSaveProfile"){button.disabled=true;try{await saveProfile()}finally{button.disabled=false}return}
   if(button.hasAttribute("data-ci-attach")){$("ciFile")?.click();return}
-  if(button.hasAttribute("data-ci-signout")){clearToken();renderMessagesPage();return}
+  if(button.hasAttribute("data-ci-signout")){event.preventDefault();event.stopImmediatePropagation();if(window.chatInkSignOut){await window.chatInkSignOut()}else{clearToken();renderAuthPage()}return}
   if(button.hasAttribute("data-ci-install")){
    if(installPrompt){installPrompt.prompt();await installPrompt.userChoice;installPrompt=null}
    else alert(/iPhone|iPad|iPod/.test(navigator.userAgent)?"Sur Safari : touche Partager, puis « Sur l’écran d’accueil ».":"Dans Chrome : ouvre le menu ⋮ puis choisis « Installer l’application » ou « Ajouter à l’écran d’accueil ».");
