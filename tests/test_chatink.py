@@ -77,3 +77,36 @@ def test_chatink_uses_main_messages_and_home_search_without_floating_duplicate()
     assert "ciHomeSearch" in page
     assert "ciAvatarFile" in page
     assert "data-ci-start-chat" in page
+
+
+def test_chatink_social_routes_are_registered_and_require_authentication():
+    client = TestClient(app)
+    for path in (
+        "/api/chatink/contacts",
+        "/api/chatink/groups",
+        "/api/chatink/posts/feed",
+        "/api/chatink/communities",
+        "/api/chatink/calls/active",
+    ):
+        response = client.get(path)
+        assert response.status_code == 401, (path, response.status_code)
+
+
+def test_chatink_social_quota_policies_are_defined():
+    from llink_api.services.security_limits import DEFAULT_POLICIES
+
+    expected = {
+        "chatink_follow",
+        "chatink_followers",
+        "chatink_contacts",
+        "chatink_groups",
+        "chatink_post_upload",
+        "chatink_posts",
+        "chatink_communities",
+        "chatink_calls",
+    }
+    configured = {
+        scope for scope, authenticated in DEFAULT_POLICIES
+        if authenticated and scope.startswith("chatink_")
+    }
+    assert expected <= configured
