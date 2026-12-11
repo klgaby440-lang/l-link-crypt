@@ -799,6 +799,7 @@ async function appMountProfile(){
   const grid=$("profPosts");
   if(grid){
    const response=await api("/api/chatink/users/"+encodeURIComponent(me.username)+"/posts"),posts=response.posts||[];
+   window.__chatInkProfilePosts=posts;
    grid.innerHTML=posts.map(post=>{
     const media=post.media?.find(item=>item.url);
     if(media&&String(media.content_type||"").startsWith("video/"))return '<button type="button" data-app-profile-post="'+esc(post.id)+'"><video src="'+esc(media.url)+'" muted playsinline preload="metadata"></video></button>';
@@ -808,12 +809,19 @@ async function appMountProfile(){
   }
  }catch(error){cover.dataset.chatInkProfileLoaded="no";appNotify("Chargement du profil impossible : "+error.message)}
 }
+async function appOpenOwnProfilePost(postId){
+ const post=(window.__chatInkProfilePosts||[]).find(item=>String(item.id)===String(postId));
+ if(!post)throw new Error("Publication introuvable. Actualise ton profil.");
+ const host=$("sh");if(!host)return;
+ host.innerHTML='<div class="edh"><button class="ic" data-app-profile-close>✕</button><b>Ma publication</b><span></span></div>'+appPostHtml(post);
+ $("sheet")?.classList.add("on");
+}
 async function appOpenPublicProfile(username){
  const profileData=await api("/api/chatink/users/"+encodeURIComponent(username)),p=profileData.profile||{};
  const postsData=await api("/api/chatink/users/"+encodeURIComponent(username)+"/posts"),posts=postsData.posts||[];
  const host=$("sh");if(!host)return;
  const avatarHtml=p.avatar_url?'<img class="ci-avatar" style="width:64px;height:64px;object-fit:cover" src="'+esc(p.avatar_url)+'" alt="">':'<span class="ci-avatar" style="width:64px;height:64px;font-size:24px">'+esc((p.display_name||p.username||"?").slice(0,1).toUpperCase())+'</span>';
- host.innerHTML='<div class="edh"><button class="ic" data-app-profile-close>✕</button><b>Profil de '+esc(p.display_name||p.username)+'</b><span></span></div><div class="ci-hybrid-card"><div class="ci-hybrid-row">'+avatarHtml+'<div><h2 style="margin:0">'+esc(p.display_name||p.username)+'</h2><div class="ci-hybrid-muted">@'+esc(p.username)+'</div><div class="ci-hybrid-muted">'+(p.is_online?"En ligne":"Hors ligne")+'</div></div></div><p>'+esc(p.bio||"")+'</p><p class="ci-hybrid-muted">'+esc(p.about||"")+'</p><p class="ci-hybrid-muted">'+esc(p.location||"")+'</p><p class="ci-hybrid-muted">'+(p.website?'<a href="'+esc(p.website)+'" target="_blank" rel="noopener">'+esc(p.website)+'</a>':"")+'</p><div class="ci-hybrid-stats"><span><b>'+Number(p.posts_count||0)+'</b> publications</span><span><b>'+Number(p.followers_count||0)+'</b> abonnés</span><span><b>'+Number(p.following_count||0)+'</b> abonnements</span></div><div class="ci-hybrid-actions">'+(p.is_self?"":'<button class="ci-hybrid-btn primary" data-hi-follow="'+esc(p.username)+'" data-following="'+(p.is_following?"yes":"no")+'">'+(p.is_following?"Ne plus suivre":"Suivre")+'</button><button class="ci-hybrid-btn" data-hi-add-contact="'+esc(p.username)+'">Ajouter aux contacts</button><button class="ci-hybrid-btn" data-hi-dm="'+esc(p.username)+'">Message</button>')+'</div></div><div class="ci-hybrid-grid">'+posts.map(appPostHtml).join("")+'</div>';
+ host.innerHTML='<div class="edh"><button class="ic" data-app-profile-close>✕</button><b>Profil de '+esc(p.display_name||p.username)+'</b><span></span></div><div class="ci-hybrid-card"><div class="ci-hybrid-row">'+avatarHtml+'<div><h2 style="margin:0">'+esc(p.display_name||p.username)+'</h2><div class="ci-hybrid-muted">@'+esc(p.username)+'</div><div class="ci-hybrid-muted">'+(p.is_online?"En ligne":"Hors ligne")+'</div></div></div><p>'+esc(p.bio||"")+'</p><p class="ci-hybrid-muted">'+esc(p.about||"")+'</p><p class="ci-hybrid-muted">'+esc(p.location||"")+'</p><p class="ci-hybrid-muted">'+(p.website?'<a href="'+esc(p.website)+'" target="_blank" rel="noopener">'+esc(p.website)+'</a>':"")+'</p><div class="ci-hybrid-stats"><span><b>'+Number(p.posts_count||0)+'</b> publications</span><span><b>'+Number(p.followers_count||0)+'</b> abonnés</span><span><b>'+Number(p.following_count||0)+'</b> abonnements</span></div><div class="ci-hybrid-actions">'+(p.is_self?"":'<button class="ci-hybrid-btn primary" data-hi-follow="'+esc(p.username)+'" data-following="'+(p.is_following?"yes":"no")+'">'+(p.is_following?"Ne plus suivre":"Suivre")+'</button><button class="ci-hybrid-btn" data-hi-endorse="'+esc(p.username)+'">Recommander</button><button class="ci-hybrid-btn" data-hi-add-contact="'+esc(p.username)+'">Ajouter aux contacts</button><button class="ci-hybrid-btn" data-hi-dm="'+esc(p.username)+'">Message</button>')+'</div></div><div class="ci-hybrid-grid">'+posts.map(appPostHtml).join("")+'</div>';
  $("sheet")?.classList.add("on");
 }
 async function appSyncSettingsToServer(){
@@ -885,7 +893,7 @@ if(b.hasAttribute("data-hi-go-feed")){event.preventDefault();event.stopImmediate
 }catch(e){status(e.message);console.warn("Chat Ink hybrid",e)}},true);
 
 document.addEventListener("click",async event=>{
- const b=event.target.closest("#hiAiMode,[data-lang],[data-ci-user],[data-hi-map-result],[data-hi-places-map],[data-hi-memory-publish],[data-hi-memory-close],[data-studio-select],[data-studio-select-id],[data-studio-remove],[data-studio-trim-save],[data-studio-text-apply],[data-stab],[data-itab],[data-studio-asset],[data-app-feed-tab],[data-app-like],[data-app-save],[data-app-comments],[data-app-share],[data-app-profile],[data-app-profile-post],[data-app-profile-close],[data-hi-place-open],[data-hi-place-result],[data-hi-place-use-location],[data-hi-place-memory],[data-hi-publish-file],[data-hi-place-back],[data-hi-map-location],#as,[data-q],[data-profile-save],[data-endorse],#addm,[data-ok],#mapSearchGo,[data-hi-report],[data-hi-delete-account]");
+ const b=event.target.closest("#hiAiMode,[data-lang],[data-hi-endorse],[data-app-profile-post],[data-ci-user],[data-hi-map-result],[data-hi-places-map],[data-hi-memory-publish],[data-hi-memory-close],[data-studio-select],[data-studio-select-id],[data-studio-remove],[data-studio-trim-save],[data-studio-text-apply],[data-stab],[data-itab],[data-studio-asset],[data-app-feed-tab],[data-app-like],[data-app-save],[data-app-comments],[data-app-share],[data-app-profile],[data-app-profile-post],[data-app-profile-close],[data-hi-place-open],[data-hi-place-result],[data-hi-place-use-location],[data-hi-place-memory],[data-hi-publish-file],[data-hi-place-back],[data-hi-map-location],#as,[data-q],[data-profile-save],[data-endorse],#addm,[data-ok],#mapSearchGo,[data-hi-report],[data-hi-delete-account]");
  if(!b)return;
  try{
   if(b.id==="hiAiMode"){event.preventDefault();event.stopImmediatePropagation();appAiMode=appAiMode==="work"?"chat":"work";b.dataset.mode=appAiMode;b.textContent=appAiMode==="work"?"Work · Agent":"Chat";appNotify(appAiMode==="work"?"Mode Work activé : L-Link peut exécuter des tâches autorisées.":"Mode Chat activé.");return}
@@ -896,6 +904,8 @@ document.addEventListener("click",async event=>{
   if(b.dataset.appComments){event.preventDefault();event.stopImmediatePropagation();await openComments(b.dataset.appComments,b);return}
   if(b.dataset.appShare){event.preventDefault();event.stopImmediatePropagation();await appSharePost(b.dataset.appShare);return}
   if(b.dataset.appProfile||b.dataset.ciUser){event.preventDefault();event.stopImmediatePropagation();await appOpenPublicProfile(b.dataset.appProfile||b.dataset.ciUser);return}
+  if(b.dataset.appProfilePost){event.preventDefault();event.stopImmediatePropagation();await appOpenOwnProfilePost(b.dataset.appProfilePost);return}
+  if(b.dataset.hiEndorse){event.preventDefault();event.stopImmediatePropagation();const result=await api("/api/chatink/users/"+encodeURIComponent(b.dataset.hiEndorse)+"/endorsements",{method:"POST"});b.textContent="Recommandé · "+result.count;b.disabled=true;return}
   if(b.hasAttribute("data-app-profile-close")){event.preventDefault();event.stopImmediatePropagation();$("sheet")?.classList.remove("on");return}
   if(b.dataset.hiPlaceOpen){event.preventDefault();event.stopImmediatePropagation();await appOpenPlace(b.dataset.hiPlaceOpen);return}
   if(b.dataset.hiPlaceResult){event.preventDefault();event.stopImmediatePropagation();if(!token())throw new Error("Connecte-toi avec CRYPT pour enregistrer ce lieu.");await appSavePlaceResult(b.dataset.hiPlaceResult);return}
@@ -920,7 +930,7 @@ document.addEventListener("click",async event=>{
   if(b.id==="as"){event.preventDefault();event.stopImmediatePropagation();const input=$("ai"),value=input?.value||"";if(value.trim()){input.value="";await sendAppAiMessage(value)}return}
   if(b.dataset.q!==undefined){event.preventDefault();event.stopImmediatePropagation();const prompts=["Résume les publications récentes et les sujets importants de ma communauté.","Aide-moi à rédiger une publication claire et intéressante.","Traduis le texte suivant en français et explique les expressions importantes : ","Quels lieux intéressants puis-je découvrir près de moi ?"];await sendAppAiMessage(prompts[Number(b.dataset.q)]||"Aide-moi avec Chat Ink.");return}
   if(b.hasAttribute("data-profile-save")){event.preventDefault();event.stopImmediatePropagation();try{await appUpdateProfile()}catch(error){appNotify(error.message)}return}
-  if(b.hasAttribute("data-endorse")){event.preventDefault();event.stopImmediatePropagation();if(!me?.username)throw new Error("Connecte-toi pour recommander un profil.");const d=await api("/api/chatink/users/"+encodeURIComponent(me.username)+"/endorsements",{method:"POST"});b.textContent="Recommandation enregistrée · "+d.count;b.disabled=true;return}
+
   if(b.id==="addm"){event.preventDefault();event.stopImmediatePropagation();if(!appSelectedPlace)throw new Error("Choisis d’abord un lieu enregistré.");appOpenMemoryComposer();return}
   if(b.hasAttribute("data-ok")&&document.querySelector("#sh .edh b")?.textContent?.includes("Nouveau souvenir")){event.preventDefault();event.stopImmediatePropagation();await appPublishFromSheet();return}
   if(b.id==="mapSearchGo"){event.preventDefault();event.stopImmediatePropagation();await appMapSearch();return}
