@@ -64,6 +64,7 @@ def _hourly_credit_limits() -> dict[str, float]:
 @dataclass(frozen=True)
 class Settings:
     firebase_config: str | None
+    firebase_storage_bucket: str
     gemini_api_key: str
     huggingface_token: str
     resend_api_key: str
@@ -114,6 +115,7 @@ def get_settings() -> Settings:
 
     return Settings(
         firebase_config=os.getenv("FIREBASE_CONFIG"),
+        firebase_storage_bucket=os.getenv("FIREBASE_STORAGE_BUCKET", "").strip(),
         gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
         huggingface_token=os.getenv("HF_TOKEN", ""),
         resend_api_key=os.getenv("RESEND_API_KEY", ""),
