@@ -516,7 +516,18 @@ async def get_public_chatink_profile(
     profile_doc = db.collection("chatink_profiles").document(uid).get()
     if not profile_doc.exists:
         raise HTTPException(status_code=404, detail="Profil introuvable.")
-    return {"profile": _public_profile(profile_doc.to_dict() or {})}
+    profile = profile_doc.to_dict() or {}
+    public = _public_profile(profile)
+    target_ref = db.collection("chatink_profiles").document(uid)
+    viewer_uid = _uid(user)
+    public.update({
+        "followers_count": sum(1 for _ in target_ref.collection("followers").limit(500).stream()),
+        "following_count": sum(1 for _ in target_ref.collection("following").limit(500).stream()),
+        "posts_count": sum(1 for _ in db.collection("chatink_posts").where("author_uid", "==", uid).limit(500).stream()),
+        "is_following": viewer_uid != uid and db.collection("chatink_profiles").document(viewer_uid).collection("following").document(uid).get().exists,
+        "is_self": viewer_uid == uid,
+    })
+    return {"profile": public}
 
 
 @router.get("/users")
