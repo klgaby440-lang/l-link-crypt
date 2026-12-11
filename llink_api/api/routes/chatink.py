@@ -54,6 +54,16 @@ class ProfileUpdate(BaseModel):
     username: str = Field(min_length=3, max_length=30)
     display_name: str = Field(min_length=1, max_length=80)
     bio: str = Field(default="", max_length=240)
+    about: str = Field(default="", max_length=500)
+    location: str = Field(default="", max_length=100)
+    website: str = Field(default="", max_length=180)
+    avatar_path: str | None = Field(default=None, max_length=512)
+
+
+class ProfileAvatarUploadSession(BaseModel):
+    filename: str = Field(min_length=1, max_length=180)
+    content_type: str = Field(min_length=9, max_length=80)
+    size: int = Field(gt=0, le=5_000_000)
 
 
 class ConversationCreate(BaseModel):
@@ -177,6 +187,32 @@ def _ensure_profile(db: Any, user: dict) -> dict:
     db.collection("chatink_usernames").document(username).create({"uid": uid})
     ref.set(profile)
     return profile
+
+
+def _profile_avatar_url(profile: dict) -> str | None:
+    path = str(profile.get("avatar_path") or "")
+    uid = str(profile.get("uid") or "")
+    if not uid or not path.startswith(f"chatink-profile/{uid}/"):
+        return None
+    try:
+        return _bucket().blob(path).generate_signed_url(
+            version="v4", expiration=timedelta(hours=1), method="GET"
+        )
+    except Exception:
+        logger.info("Photo de profil indisponible pour %s.", uid)
+        return None
+
+
+def _public_profile(profile: dict) -> dict:
+    return {
+        "username": profile.get("username", ""),
+        "display_name": profile.get("display_name", ""),
+        "bio": profile.get("bio", ""),
+        "about": profile.get("about", ""),
+        "location": profile.get("location", ""),
+        "website": profile.get("website", ""),
+        "avatar_url": _profile_avatar_url(profile),
+    }
 
 
 def _conversation_ref(db: Any, conversation_id: str, uid: str):
@@ -344,7 +380,42 @@ async def get_chatink_profile(
 ):
     db = _require_db(db)
     await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_profile")
-    return {"profile": _ensure_profile(db, user)}
+    profile = _ensure_profile(db, user)
+    return {"profile": {**profile, "avatar_url": _profile_avatar_url(profile)}}
+
+
+@router.post("/profile/avatar-upload-session", status_code=201)
+async def create_chatink_profile_avatar_session(
+    payload: ProfileAvatarUploadSession,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_upload")
+    uid = _uid(user)
+    content_type = payload.content_type.lower().strip()
+    extensions = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+    if content_type not in extensions:
+        raise HTTPException(status_code=415, detail="Utilisez une photo JPG, PNG ou WebP.")
+    origin = request.headers.get("origin") or None
+    storage_path = f"chatink-profile/{uid}/{uuid.uuid4().hex}.{extensions[content_type]}"
+    try:
+        bucket = _bucket()
+        _ensure_bucket_cors(bucket, origin)
+        upload_url = bucket.blob(storage_path).create_resumable_upload_session(
+            content_type=content_type, size=payload.size, origin=origin, timeout=60,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Création de la session photo de profil ChatInk impossible.")
+        raise HTTPException(status_code=503, detail="Impossible de préparer l’envoi de la photo.") from exc
+    return {
+        "storage_path": storage_path,
+        "upload_url": upload_url,
+        "expires_in": 3600,
+    }
 
 
 @router.put("/profile")
@@ -374,19 +445,68 @@ async def update_chatink_profile(
             old_doc = old_ref.get()
             if old_doc.exists and (old_doc.to_dict() or {}).get("uid") == uid:
                 old_ref.delete()
+    website = payload.website.strip()
+    if website and not website.startswith(("https://", "http://")):
+        raise HTTPException(status_code=422, detail="Le site web doit commencer par https:// ou http://.")
+    old_avatar = str(current.get("avatar_path") or "")
+    avatar_path = old_avatar
+    if payload.avatar_path is not None:
+        avatar_path = payload.avatar_path.strip()
+        expected_prefix = f"chatink-profile/{uid}/"
+        if not avatar_path.startswith(expected_prefix):
+            raise HTTPException(status_code=403, detail="Cette photo n’appartient pas à votre compte.")
+        try:
+            if not _bucket().blob(avatar_path).exists():
+                raise HTTPException(status_code=409, detail="La photo n’a pas encore été téléversée.")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.exception("Vérification de la photo de profil impossible.")
+            raise HTTPException(status_code=503, detail="Impossible de vérifier la photo de profil.") from exc
     profile = {
         **current,
         "uid": uid,
         "username": username,
         "display_name": payload.display_name.strip(),
         "bio": payload.bio.strip(),
+        "about": payload.about.strip(),
+        "location": payload.location.strip(),
+        "website": website,
+        "avatar_path": avatar_path,
         "email": str(user.get("email") or current.get("email") or "")[:320],
         "crypt_id": str(user.get("crypt_id") or current.get("crypt_id") or ""),
         "auth_source": str(user.get("auth_source") or current.get("auth_source") or "firebase"),
         "updated_at": datetime.now(timezone.utc),
     }
     profile_ref.set(profile, merge=True)
-    return {"profile": profile}
+    if old_avatar and old_avatar != avatar_path and old_avatar.startswith(f"chatink-profile/{uid}/"):
+        try:
+            _bucket().blob(old_avatar).delete()
+        except Exception:
+            logger.exception("Ancienne photo de profil non supprimée après remplacement.")
+    return {"profile": {**profile, "avatar_url": _profile_avatar_url(profile)}}
+
+
+@router.get("/users/{username}")
+async def get_public_chatink_profile(
+    username: str,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_search")
+    key = username.strip().lower()
+    if not USERNAME_RE.fullmatch(key):
+        raise HTTPException(status_code=404, detail="Profil introuvable.")
+    username_doc = db.collection("chatink_usernames").document(key).get()
+    if not username_doc.exists:
+        raise HTTPException(status_code=404, detail="Profil introuvable.")
+    uid = str((username_doc.to_dict() or {}).get("uid") or "")
+    profile_doc = db.collection("chatink_profiles").document(uid).get()
+    if not profile_doc.exists:
+        raise HTTPException(status_code=404, detail="Profil introuvable.")
+    return {"profile": _public_profile(profile_doc.to_dict() or {})}
 
 
 @router.get("/users")
@@ -406,10 +526,7 @@ async def search_chatink_users(
     for row in rows:
         item = row.to_dict() or {}
         if item.get("uid") != user["uid"]:
-            results.append({
-                "uid": item.get("uid"), "username": item.get("username"),
-                "display_name": item.get("display_name"), "bio": item.get("bio", ""),
-            })
+            results.append(_public_profile(item))
     return {"users": results}
 
 
