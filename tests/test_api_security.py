@@ -285,6 +285,66 @@ def test_manageink_sso_token_rejects_wrong_scope_and_invalid_role(monkeypatch):
         assert exc.value.status_code == 401
 
 
+
+def _chatink_crypt_sso_token(secret, **overrides):
+    from datetime import datetime, timezone
+    import jwt
+
+    now = int(datetime.now(timezone.utc).timestamp())
+    claims = {
+        "iss": "manageink-api",
+        "aud": "llink-api",
+        "sub": "INK_23456789ABCDEFG",
+        "uid": "chatink_ink_23456789abcdefg",
+        "crypt_id": "INK_23456789ABCDEFG",
+        "email": "beta@example.com",
+        "full_name": "Beta User",
+        "auth_source": "crypt",
+        "scope": "chatink",
+        "iat": now,
+        "nbf": now,
+        "exp": now + 7200,
+        "jti": "chatink-crypt-test",
+    }
+    claims.update(overrides)
+    return jwt.encode(claims, secret, algorithm="HS256")
+
+
+def test_chatink_crypt_token_can_access_its_required_llink_routes(monkeypatch):
+    from types import SimpleNamespace
+
+    secret = "test-manageink-llink-sso-secret-0123456789"
+    monkeypatch.setenv("MANAGEINK_LLINK_SSO_SECRET", secret)
+    token = _chatink_crypt_sso_token(secret)
+    for path in (
+        "/api/chatink/profile",
+        "/api/chat",
+        "/api/work/agent",
+        "/api/work/agent/status",
+        "/api/work/projects",
+        "/api/audio",
+        "/api/usage",
+    ):
+        request = SimpleNamespace(url=SimpleNamespace(path=path))
+        claims = security._decode_manageink_sso_token(token, request)
+        assert claims["uid"] == "chatink_ink_23456789abcdefg"
+        assert claims["crypt_id"] == "INK_23456789ABCDEFG"
+        assert claims["auth_source"] == "crypt"
+
+
+def test_chatink_crypt_token_cannot_access_unrelated_llink_routes(monkeypatch):
+    from types import SimpleNamespace
+
+    secret = "test-manageink-llink-sso-secret-0123456789"
+    monkeypatch.setenv("MANAGEINK_LLINK_SSO_SECRET", secret)
+    token = _chatink_crypt_sso_token(secret)
+    request = SimpleNamespace(url=SimpleNamespace(path="/api/history/sync"))
+
+    with pytest.raises(HTTPException) as exc:
+        security._decode_manageink_sso_token(token, request)
+    assert exc.value.status_code == 403
+
+
 def test_manageink_sso_token_fails_closed_without_shared_secret(monkeypatch):
     from types import SimpleNamespace
 
