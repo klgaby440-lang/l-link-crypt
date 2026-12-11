@@ -295,3 +295,56 @@ def test_manageink_sso_token_fails_closed_without_shared_secret(monkeypatch):
     assert exc.value.status_code == 503
 
 
+
+
+@pytest.mark.parametrize(
+    ("scope", "authenticated", "minimum_per_minute", "minimum_per_day"),
+    [
+        ("chatink_register", False, 3, 10),
+        ("chatink_login", False, 5, 30),
+        ("chatink_profile", True, 30, 500),
+        ("chatink_search", True, 20, 500),
+        ("chatink_conversation", True, 60, 5000),
+        ("chatink_upload", True, 8, 120),
+        ("chatink_send", True, 30, 1500),
+        ("chatink_receive", True, 90, 20000),
+        ("chatink_delivery", True, 30, 1500),
+    ],
+)
+def test_chatink_quota_policies_are_defined(
+    scope, authenticated, minimum_per_minute, minimum_per_day
+):
+    from llink_api.services.security_limits import get_quota_policy
+
+    policy = get_quota_policy(scope, authenticated)
+    assert policy.per_minute >= minimum_per_minute
+    assert policy.per_day >= minimum_per_day
+
+
+def test_chatink_has_no_missing_quota_policy_for_authenticated_routes():
+    from llink_api.services.security_limits import DEFAULT_POLICIES
+
+    required = {
+        "chatink_profile",
+        "chatink_search",
+        "chatink_conversation",
+        "chatink_upload",
+        "chatink_send",
+        "chatink_receive",
+        "chatink_delivery",
+    }
+    configured = {
+        scope
+        for scope, authenticated in DEFAULT_POLICIES
+        if authenticated and scope.startswith("chatink_")
+    }
+    assert configured == required
+
+
+def test_chatink_registration_and_login_have_anonymous_quota_policies():
+    from llink_api.services.security_limits import DEFAULT_POLICIES
+
+    assert ("chatink_register", False) in DEFAULT_POLICIES
+    assert ("chatink_login", False) in DEFAULT_POLICIES
+    assert ("chatink_register", True) not in DEFAULT_POLICIES
+    assert ("chatink_login", True) not in DEFAULT_POLICIES
