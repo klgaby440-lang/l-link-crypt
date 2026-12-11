@@ -606,13 +606,22 @@ function studioSwitchTab(tab){
   panel.innerHTML='<div class="ci-hybrid-grid"><b>Audio</b><p class="ci-hybrid-muted">Ajoute un fichier audio avec Importer, puis règle le volume dans l’inspecteur.</p><button class="ci-hybrid-btn" data-studio-action="import">Importer un audio</button></div>';
  }else studioRender();
 }
-async function studioTranscribeSelected(){
+async function studioTranscribeSelected(translate=false){
  const clip=studioSelectedClip();if(!clip)throw new Error("Sélectionne un média audio.");
  if(clip.kind!=="audio")throw new Error("Sélectionne un fichier audio.");
  const authToken=await accessToken();const form=new FormData();form.append("file",clip.file,clip.name);
  const response=await fetch(API+"/api/audio",{method:"POST",headers:{"Authorization":"Bearer "+authToken},body:form});
  const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||"Transcription indisponible.");
- studioText=data.text||"";studioSwitchTab("subtitles");studioRender();
+ let textValue=String(data.text||"");
+ if(translate&&textValue){
+  const settings=JSON.parse(localStorage.getItem("chatink-settings")||"{}"),lang=settings.lang||"fr";
+  const languages={fr:"français",en:"anglais",es:"espagnol",sw:"swahili"};
+  const translation=await fetch(API+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+authToken},body:JSON.stringify({message:"Traduis fidèlement ce texte en "+(languages[lang]||"français")+". Retourne uniquement la traduction.\n\n"+textValue,model:"gemini-3.5-flash-lite",level:"velora",effort:"normal",mode:"chat",source:"chatink_studio"})});
+  if(!translation.ok){const error=await translation.json().catch(()=>({}));throw new Error(error.detail||"Traduction indisponible.")}
+  const reader=translation.body.getReader(),decoder=new TextDecoder();let output="";
+  while(true){const part=await reader.read();if(part.done)break;output+=decoder.decode(part.value,{stream:true})}output+=decoder.decode();textValue=output.trim()||textValue;
+ }
+ studioText=textValue;studioSwitchTab("subtitles");studioRender();
 }
 async function studioExport(){
  if(!studioClips.length)throw new Error("Ajoute au moins un média.");
@@ -624,29 +633,36 @@ async function studioExport(){
  const dimensions=[[720,1280],[1280,720],[1080,1080],[864,1080]][ratio]||[720,1280];canvas.width=dimensions[0];canvas.height=dimensions[1];
  const ctx=canvas.getContext("2d"),stream=canvas.captureStream(30),chunks=[];
  const mime=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"].find(x=>MediaRecorder.isTypeSupported(x));if(!mime)throw new Error("L’export WebM n’est pas pris en charge par ce navigateur.");
+ const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+ const audioContext=AudioContextClass?new AudioContextClass():null;
+ const audioDestination=audioContext?audioContext.createMediaStreamDestination():null;
+ if(audioDestination)audioDestination.stream.getAudioTracks().forEach(track=>stream.addTrack(track));
  const recorder=new MediaRecorder(stream,{mimeType:mime});recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};
  const finished=new Promise((resolve,reject)=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:mime}));recorder.onerror=e=>reject(e.error||new Error("L’export vidéo a échoué."))});
  const drawText=()=>{if(studioText){ctx.save();ctx.font="bold 44px sans-serif";ctx.textAlign="center";ctx.textBaseline="bottom";ctx.lineWidth=5;ctx.strokeStyle="#000";ctx.fillStyle="#fff";ctx.strokeText(studioText,canvas.width/2,canvas.height-70,canvas.width-80);ctx.fillText(studioText,canvas.width/2,canvas.height-70,canvas.width-80);ctx.restore()}};
- const clear=()=>{ctx.fillStyle="#08090c";ctx.fillRect(0,0,canvas.width,canvas.height)};
+ const clear=()=>{ctx.fillStyle="#08090c";ctx.fillRect(0,0,canvas.width,canvas.height);drawText()};
  const drawCover=source=>{clear();const sw=source.videoWidth||source.naturalWidth,sh=source.videoHeight||source.naturalHeight;if(!sw||!sh)return;const scale=Math.min(canvas.width/sw,canvas.height/sh),w=sw*scale,h=sh*scale;ctx.drawImage(source,(canvas.width-w)/2,(canvas.height-h)/2,w,h);drawText()};
  try{
+  if(audioContext)await audioContext.resume();
   recorder.start(250);
-  for(const clip of studioClips.filter(c=>c.kind!=="audio")){
+  for(const clip of studioClips){
+   const duration=Math.max(0.1,clip.end-clip.start);
    if(clip.kind==="image"){
-    const img=new Image();img.src=clip.url;await img.decode();const until=performance.now()+Math.max(1,clip.end-clip.start)*1000;
+    const img=new Image();img.src=clip.url;await img.decode();const until=performance.now()+duration*1000;
     while(performance.now()<until){drawCover(img);await new Promise(resolve=>requestAnimationFrame(resolve))}
-   }else{
-    const video=document.createElement("video");video.src=clip.url;video.playsInline=true;video.preload="auto";video.muted=true;
-    await new Promise((resolve,reject)=>{video.onloadedmetadata=resolve;video.onerror=()=>reject(new Error("Impossible de lire "+clip.name))});
-    video.currentTime=clip.start;await new Promise(resolve=>{video.onseeked=resolve;setTimeout(resolve,700)});
-    await video.play();
-    while(video.currentTime<clip.end&&!video.ended){drawCover(video);await new Promise(resolve=>requestAnimationFrame(resolve))}
-    video.pause();video.remove();
+   }else if(clip.kind==="video"||clip.kind==="audio"){
+    const media=document.createElement(clip.kind==="video"?"video":"audio");media.src=clip.url;media.playsInline=true;media.preload="auto";media.controls=false;
+    await new Promise((resolve,reject)=>{media.onloadedmetadata=resolve;media.onerror=()=>reject(new Error("Impossible de lire "+clip.name))});
+    media.currentTime=clip.start;await new Promise(resolve=>{media.onseeked=resolve;setTimeout(resolve,800)});
+    if(audioContext&&audioDestination){const source=audioContext.createMediaElementSource(media);source.connect(audioDestination)}
+    await media.play();
+    while(media.currentTime<clip.end&&!media.ended){if(clip.kind==="video")drawCover(media);else clear();await new Promise(resolve=>requestAnimationFrame(resolve))}
+    media.pause();media.remove();
    }
   }
   recorder.stop();const blob=await finished;studioDownload(blob,"chat-ink-montage.webm");appNotify("Montage exporté en WebM.");
  }catch(error){if(recorder.state!=="inactive")recorder.stop();throw error}
- finally{stream.getTracks().forEach(track=>track.stop())}
+ finally{stream.getTracks().forEach(track=>track.stop());if(audioContext)await audioContext.close().catch(()=>{})}
 }
 function studioDownload(blob,name){
  if(!blob)throw new Error("Le fichier exporté est vide.");const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
@@ -670,7 +686,7 @@ window.chatInkStudioHandleAction=async(action,button,event)=>{
  if(action==="adjust"){studioSwitchTab("media");const panel=$("hiStudioTools");if(panel){panel.insertAdjacentHTML("beforeend",'<label class="ci-fields">Luminosité <input id="hiStudioBrightness" type="range" min="50" max="150" value="100"></label>');$("hiStudioBrightness").oninput=e=>{const media=$(".studio-canvas video,.studio-canvas img");if(media)media.style.filter="brightness("+e.target.value+"%)"}}return}
  if(action==="clean"){throw new Error("Le nettoyage IA du bruit audio n’est pas fourni par les services Llink actuels. Le volume et la piste peuvent toutefois être ajustés localement.")}
  if(action==="detach"){throw new Error("La séparation automatique des pistes audio nécessite un moteur de montage multipiste non disponible dans cette application.")}
- if(action==="captions"||action==="translate"){await studioTranscribeSelected();return}
+ if(action==="captions"||action==="translate"){await studioTranscribeSelected(action==="translate");return}
  if(action==="scenes"||action==="cutout"){throw new Error("Cette opération nécessite un modèle spécialisé de vision/montage qui n’est pas encore disponible dans Llink.")}
  if(action==="fit"){const media=$(".studio-canvas video,.studio-canvas img");if(media)media.style.objectFit=media.style.objectFit==="contain"?"cover":"contain";return}
  if(action==="reset"){studioText="";studioRender();return}
