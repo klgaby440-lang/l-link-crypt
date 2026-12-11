@@ -4,7 +4,62 @@
 const API="https://llink-usz9.onrender.com";
 const $=id=>document.getElementById(id);
 const token=()=>sessionStorage.getItem("chatink-crypt-token")||"";
-const headers=()=>({"Content-Type":"application/json","Authorization":"Bearer "+token()});
+let firebaseAuth=null,firebaseUser=null,firebaseProvider=null,firebaseInit=null;
+async function ensureFirebaseAuth(){
+ if(firebaseInit)return firebaseInit;
+ firebaseInit=(async()=>{
+  const [appSdk,authSdk]=await Promise.all([
+   import("https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js"),
+   import("https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js")
+  ]);
+  const config={apiKey:"AIzaSyDJPf1206nZjpw58OOnCpX4Gq9YFFQ0nUU",authDomain:"llink-ee40e.firebaseapp.com",projectId:"llink-ee40e"};
+  const existing=appSdk.getApps().find(app=>app.options.projectId===config.projectId);
+  const app=existing||appSdk.initializeApp(config,"chatink-web");
+  firebaseAuth=authSdk.getAuth(app);
+  firebaseProvider=new authSdk.GoogleAuthProvider();
+  await authSdk.setPersistence(firebaseAuth,authSdk.browserLocalPersistence);
+  authSdk.onAuthStateChanged(firebaseAuth,async user=>{
+   firebaseUser=user||null;
+   if(user){
+    try{
+     const idToken=await user.getIdToken();
+     sessionStorage.setItem("chatink-crypt-token",idToken);
+     sessionStorage.setItem("chatink-token-type","firebase");
+    }catch(error){console.warn("Chat Ink Firebase token",error)}
+    if(!currentProfile){openWorkspace().catch(error=>{showAuthError(error.message)})}
+   }else if(sessionStorage.getItem("chatink-token-type")==="firebase"){
+    sessionStorage.removeItem("chatink-crypt-token");
+    sessionStorage.removeItem("chatink-token-type");
+    currentProfile=null;
+   }
+  });
+  return {app,auth:firebaseAuth,sdk:authSdk};
+ })();
+ return firebaseInit;
+}
+async function accessToken(){
+ if(sessionStorage.getItem("chatink-token-type")==="local")return token();
+ try{
+  if(firebaseAuth&&firebaseUser){const fresh=await firebaseUser.getIdToken();sessionStorage.setItem("chatink-crypt-token",fresh);return fresh}
+  await ensureFirebaseAuth();
+  if(firebaseAuth?.currentUser){firebaseUser=firebaseAuth.currentUser;const fresh=await firebaseUser.getIdToken();sessionStorage.setItem("chatink-crypt-token",fresh);sessionStorage.setItem("chatink-token-type","firebase");return fresh}
+ }catch(error){console.warn("Chat Ink Google Auth",error)}
+ return token();
+}
+async function signInWithGoogle(){
+ const {auth,sdk}=await ensureFirebaseAuth();
+ const credential=await sdk.signInWithPopup(auth,firebaseProvider);
+ firebaseUser=credential.user;
+ const idToken=await credential.user.getIdToken(true);
+ sessionStorage.setItem("chatink-crypt-token",idToken);
+ sessionStorage.setItem("chatink-token-type","firebase");
+ await openWorkspace();
+}
+function showAuthError(message){
+ const error=$("ciAuthError");if(error)error.textContent=message;
+ else status(message);
+}
+const headers=authToken=>({"Content-Type":"application/json","Authorization":"Bearer "+authToken});
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let me=null,activeTab="messages",activeGroup=null,groupPoll=null,call=null,pc=null,localStream=null,callPoll=null,lastSignal=0,lastIncoming="",authLoaded=false,pendingIce=[];
 const css=[
@@ -41,7 +96,7 @@ const css=[
 "@media(max-width:600px){.ci-hybrid-tabs{margin:0 -3px}.ci-call-videos{grid-template-columns:1fr}.ci-call-videos video{max-height:190px}}"
 ].join("\n");
 const style=document.createElement("style");style.id="chatink-hybrid-style";style.textContent=css;document.head.appendChild(style);
-async function api(path,options={}){if(!token())throw new Error("Connecte-toi depuis la rubrique Messages.");const response=await fetch(API+path,{...options,headers:{...headers(),...(options.headers||{})},cache:"no-store"});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||"Action Chat Ink impossible.");return data}
+async function api(path,options={}){const authToken=await accessToken();if(!authToken)throw new Error("Connecte-toi avec ton compte Google depuis la rubrique Messages.");const response=await fetch(API+path,{...options,headers:{...headers(authToken),...(options.headers||{})},cache:"no-store"});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||"Action Chat Ink impossible.");return data}
 const json=(method,body)=>({method,body:JSON.stringify(body)});
 function status(message){const el=$("ciStatus")||$("hiGroupStatus");if(el)el.textContent=message||"";else if(message)console.warn(message)}
 function avatar(url,name){return url?'<span class="ci-avatar"><img src="'+esc(url)+'" alt=""></span>':'<span class="ci-avatar">'+esc((name||"?").slice(0,1).toUpperCase())+'</span>'}
@@ -121,9 +176,23 @@ async function endCall(state="ended",send=true){const current=call;if(send&&curr
 async function pollIncoming(){if(!token()||call)return;try{const d=await api("/api/chatink/calls/active"),incoming=(d.calls||[]).find(c=>c.caller_uid!==me?.uid&&c.state==="ringing"&&c.id!==lastIncoming);if(!incoming)return;lastIncoming=incoming.id;call={id:incoming.id,mode:incoming.mode,incoming:true};lastSignal=0;showCall("Appel "+(incoming.mode==="video"?"vidéo entrant":"audio entrant"),true);await processSignals();startSignalPolling()}catch(e){console.debug("Incoming call",e)}}
 function mountCallButtons(){const page=document.querySelector(".ci-chat-page:not(.ci-hybrid-group-chat)");if(!page||page.querySelector("[data-hi-call]"))return;const id=page.dataset.ciConversation;if(!id)return;const head=page.querySelector(".r");if(!head)return;const actions=document.createElement("div");actions.className="ci-hybrid-actions";actions.style.margin="0";actions.innerHTML='<button data-hi-call="audio" data-conversation="'+esc(id)+'" aria-label="Appel audio">☎</button><button data-hi-call="video" data-conversation="'+esc(id)+'" aria-label="Appel vidéo">▣</button>';head.appendChild(actions)}
 async function initAuth(){if(authLoaded||!token())return;authLoaded=true;try{const d=await api("/api/chatink/profile");me=d.profile;setInterval(pollIncoming,15000)}catch(e){authLoaded=false}}
-function mount(){mountTabs();if(document.querySelector(".ci-profile-page"))augmentProfile().catch(()=>{});if(document.querySelector(".top.home-head"))homeFeed().catch(()=>{});mountCallButtons();if(token())initAuth()}
+function ensureGoogleButton(){
+ const host=document.querySelector(".ci-messages-page .ci-panel");
+ if(!host||token()||host.querySelector("#ciGoogleLogin"))return;
+ const button=document.createElement("button");
+ button.id="ciGoogleLogin";button.className="ci-action ci-secondary";button.type="button";
+ button.style.cssText="width:100%;display:flex;align-items:center;justify-content:center;gap:10px;margin:8px 0";
+ button.innerHTML='<svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#FFC107" d="M43.6 24.5c0-1.4-.1-2.7-.4-4H24v7.6h11a9.5 9.5 0 0 1-4.1 6.3v5.2h6.7c3.9-3.6 6-8.9 6-15.1z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.7-5.2c-1.8 1.2-4 1.9-6.8 1.9-5.2 0-9.6-3.5-11.2-8.2H5.9v5.4A20 20 0 0 0 24 44z"/><path fill="#4A90E2" d="M12.8 27.7a12 12 0 0 1 0-7.4v-5.4H5.9a20 20 0 0 0 0 18.2z"/><path fill="#EA4335" d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6.1 29.5 4 24 4A20 20 0 0 0 5.9 14.9l6.9 5.4C14.4 15.6 18.8 12.1 24 12.1z"/></svg><span>Continuer avec Google</span>';
+ const text=host.querySelector(".ci-title");
+ if(text)text.insertAdjacentElement("afterend",button);else host.prepend(button);
+}
+function mount(){ensureGoogleButton();mountTabs();if(document.querySelector(".ci-profile-page"))augmentProfile().catch(()=>{});if(document.querySelector(".top.home-head"))homeFeed().catch(()=>{});mountCallButtons();if(token())initAuth()}
 const observer=new MutationObserver(mount);const root=$("v");if(root)observer.observe(root,{childList:true,subtree:true});observer.observe(document.body,{childList:true});mount();
-document.addEventListener("click",async event=>{const b=event.target.closest("[data-hi-tab],[data-hi-add-contact],[data-hi-remove-contact],[data-hi-dm],[data-hi-open-group],[data-hi-join-community],[data-hi-like],[data-hi-comments],[data-hi-follow],[data-hi-relations],[data-hi-open-community],[data-hi-back-community],[data-hi-call],[data-hi-back-groups],[data-hi-group-attach],[data-hi-go-feed],#hiGroupSend");if(!b)return;const d=b.dataset;try{
+document.addEventListener("click",async event=>{
+ const googleButton=event.target.closest("#ciGoogleLogin");
+ if(googleButton){event.preventDefault();event.stopImmediatePropagation();googleButton.disabled=true;googleButton.textContent="Connexion Google…";try{await signInWithGoogle()}catch(error){showAuthError(error.message);googleButton.disabled=false;googleButton.textContent="Continuer avec Google"}return}
+ if(event.target.closest("[data-ci-signout]")&&firebaseAuth){try{const {sdk}=await ensureFirebaseAuth();await sdk.signOut(firebaseAuth)}catch(error){console.warn("Google sign out",error)}}
+ const b=event.target.closest("[data-hi-tab],[data-hi-add-contact],[data-hi-remove-contact],[data-hi-dm],[data-hi-open-group],[data-hi-join-community],[data-hi-like],[data-hi-comments],[data-hi-follow],[data-hi-relations],[data-hi-open-community],[data-hi-back-community],[data-hi-call],[data-hi-back-groups],[data-hi-group-attach],[data-hi-go-feed],#hiGroupSend");if(!b)return;const d=b.dataset;try{
 if(d.hiTab){event.preventDefault();event.stopImmediatePropagation();activateTab(d.hiTab);return}
 if(d.hiAddContact){event.preventDefault();event.stopImmediatePropagation();await api("/api/chatink/contacts/"+encodeURIComponent(d.hiAddContact),json("POST",{note:""}));b.textContent="Ajouté aux contacts";b.disabled=true;return}
 if(d.hiRemoveContact){event.preventDefault();event.stopImmediatePropagation();await api("/api/chatink/contacts/"+encodeURIComponent(d.hiRemoveContact),{method:"DELETE"});renderContacts();return}
