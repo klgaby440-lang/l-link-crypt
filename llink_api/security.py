@@ -105,8 +105,13 @@ def _decode_manageink_sso_token(token: str, request: Request) -> dict:
         expected_uid = "chatink_" + crypt_id.lower()
         if claims.get("uid") != expected_uid:
             raise HTTPException(status_code=401, detail="L'identité du ticket CRYPT est invalide.")
-        if not request.url.path.startswith("/api/chatink/"):
-            raise HTTPException(status_code=403, detail="Ce ticket CRYPT est limité à la messagerie ChatInk.")
+        allowed_paths = (
+            request.url.path.startswith("/api/chatink/")
+            or request.url.path in {"/api/chat", "/api/work/agent", "/api/work/agent/status", "/api/audio", "/api/usage"}
+            or request.url.path.startswith("/api/work/")
+        )
+        if not allowed_paths:
+            raise HTTPException(status_code=403, detail="Ce ticket CRYPT n’a pas accès à cette route L-Link.")
         return {
             "uid": expected_uid, "crypt_id": crypt_id,
             "email": str(claims.get("email") or ""),
