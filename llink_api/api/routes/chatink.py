@@ -26,11 +26,12 @@ from llink_api.security import require_authenticated_user
 from llink_api.services.security_limits import enforce_endpoint_quota
 
 logger = logging.getLogger(__name__)
+_bucket_policies_ready = False
 router = APIRouter(prefix="/api/chatink", tags=["ChatInk"])
 
 USERNAME_RE = re.compile(r"^[a-z0-9_\.]{3,30}$")
 ALLOWED_MIME_PREFIXES = ("image/", "application/", "text/", "audio/", "video/")
-MAX_OBJECT_BYTES = 5 * 1024**4  # limite de stockage objet, pas une limite applicative basse
+MAX_OBJECT_BYTES = 5_000_000_000_000  # limite GCS d'objet (5 To), pas une limite applicative basse
 UPLOAD_TTL = timedelta(hours=24)
 
 
@@ -76,6 +77,7 @@ def _safe_filename(value: str) -> str:
 
 
 def _bucket():
+    global _bucket_policies_ready
     settings = get_settings()
     if not settings.firebase_storage_bucket:
         raise HTTPException(
@@ -83,10 +85,50 @@ def _bucket():
             detail="Le bucket Firebase Storage de ChatInk doit être configuré avant les transferts.",
         )
     try:
-        return storage.bucket(settings.firebase_storage_bucket)
+        bucket = storage.bucket(settings.firebase_storage_bucket)
+        if not _bucket_policies_ready:
+            try:
+                bucket.reload()
+                rules = list(bucket.lifecycle_rules or [])
+                has_chatink_rule = any(
+                    rule.get("action", {}).get("type") == "Delete"
+                    and "chatink-temp/" in (rule.get("condition", {}).get("matchesPrefix") or [])
+                    for rule in rules
+                )
+                if not has_chatink_rule:
+                    rules.append({
+                        "action": {"type": "Delete"},
+                        "condition": {"age": 1, "matchesPrefix": ["chatink-temp/"]},
+                    })
+                    bucket.lifecycle_rules = rules
+                    bucket.patch()
+                _bucket_policies_ready = True
+            except Exception:
+                logger.warning("La règle de purge Cloud Storage n'a pas pu être vérifiée.", exc_info=True)
+        return bucket
     except Exception as exc:
         logger.exception("Initialisation du stockage temporaire ChatInk impossible.")
         raise HTTPException(status_code=503, detail="Le stockage de fichiers ChatInk est indisponible.") from exc
+
+
+def _ensure_bucket_cors(bucket: Any, origin: str | None) -> None:
+    if not origin:
+        return
+    try:
+        bucket.reload()
+        rules = list(bucket.cors or [])
+        if any(origin in (rule.get("origin") or []) for rule in rules):
+            return
+        rules.append({
+            "origin": [origin],
+            "method": ["GET", "PUT", "HEAD"],
+            "responseHeader": ["Content-Type", "Content-Range", "Range"],
+            "maxAgeSeconds": 3600,
+        })
+        bucket.cors = rules
+        bucket.patch()
+    except Exception:
+        logger.warning("Impossible d'ajouter automatiquement l'origine CORS ChatInk au bucket.", exc_info=True)
 
 
 def _ensure_profile(db: Any, user: dict) -> dict:
@@ -293,7 +335,9 @@ async def create_chatink_upload_session(
     storage_path = f"chatink-temp/{payload.conversation_id}/{uid}/{attachment_id}_{safe_name}"
     expires = datetime.now(timezone.utc) + UPLOAD_TTL
     try:
-        blob = _bucket().blob(storage_path)
+        bucket = _bucket()
+        _ensure_bucket_cors(bucket, origin)
+        blob = bucket.blob(storage_path)
         upload_url = blob.create_resumable_upload_session(
             content_type=payload.content_type,
             size=payload.size,
