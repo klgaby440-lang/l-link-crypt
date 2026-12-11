@@ -58,7 +58,7 @@ class ProfileUpdate(BaseModel):
     location: str = Field(default="", max_length=100)
     website: str = Field(default="", max_length=180)
     avatar_path: str | None = Field(default=None, max_length=512)
-    languages: list[str] = Field(default_factory=list, max_length=12)
+    languages: list[str] | None = Field(default=None, max_length=12)
 
 
 class ProfileAvatarUploadSession(BaseModel):
@@ -517,7 +517,7 @@ async def update_chatink_profile(
         "location": payload.location.strip(),
         "website": website,
         "avatar_path": avatar_path,
-        "languages": [str(x).strip()[:40] for x in payload.languages if str(x).strip()][:12],
+        "languages": ([str(x).strip()[:40] for x in payload.languages if str(x).strip()][:12] if payload.languages is not None else current.get("languages", [])),
         "email": str(user.get("email") or current.get("email") or "")[:320],
         "crypt_id": str(user.get("crypt_id") or current.get("crypt_id") or ""),
         "auth_source": str(user.get("auth_source") or current.get("auth_source") or "firebase"),
