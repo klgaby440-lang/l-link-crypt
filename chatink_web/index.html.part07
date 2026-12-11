@@ -326,13 +326,15 @@ async function loadConversations(){
  if(!host)return;
  host.innerHTML="";
  for(const conv of data.conversations||[]){
-  const other=(conv.participants||[]).find(id=>id!==currentProfile?.uid),label=conv.participant_profiles?.[other]||{};
+  const isGroup=conv.type==="group";
+  const other=(conv.participants||[]).find(id=>id!==currentProfile?.uid),label=isGroup?{display_name:conv.group_name||"Groupe",username:""}:(conv.participant_profiles?.[other]||{});
   const button=document.createElement("button");button.className="ci-conv";
   const avatar=document.createElement("span");avatar.className="ci-avatar";avatar.textContent=(label.display_name||label.username||"C").slice(0,1).toUpperCase();
   const body=document.createElement("span");body.style.flex="1";body.style.minWidth="0";
   const name=document.createElement("b");name.textContent=label.display_name||label.username||"Conversation";
   const preview=document.createElement("small");preview.textContent=conv.last_message||"Nouvelle conversation";
   body.append(name,preview);button.append(avatar,body);button.dataset.ciConversation=conv.id;button.dataset.ciUsername=label.username||"";
+  if(isGroup){button.dataset.hiOpenGroup=conv.id;button.dataset.hiGroupName=label.display_name||"Groupe";}
   host.appendChild(button);
  }
  if(!host.children.length)host.innerHTML='<div class="ci-empty">Aucune conversation pour le moment. Recherche une personne pour commencer.</div>';
