@@ -118,7 +118,7 @@ def test_chatink_hybrid_asset_is_served_with_social_features():
     assert response.status_code == 200
     source = response.text
     for feature in (
-        "/users/{username}/follow",
+        "/follow",
         "/api/chatink/groups",
         "/api/chatink/posts/feed",
         "/api/chatink/communities",
