@@ -64,15 +64,15 @@ def _decode_firebase_token(token: str) -> dict:
 
 
 def _decode_manageink_sso_token(token: str, request: Request) -> dict:
-    """Vérifie un ticket serveur ManageInk, strictement limité au chat Llink."""
+    """Vérifie un ticket serveur ManageInk pour l'API Llink et la messagerie ChatInk."""
     secret = get_settings().manageink_llink_sso_secret
     if len(secret) < 32:
-        raise HTTPException(status_code=503, detail="La confiance SSO ManageInk-Llink n'est pas configurée.")
+        raise HTTPException(status_code=503, detail="La confiance ManageInk-Llink n'est pas configurée.")
     try:
         claims = jwt.decode(
             token, secret, algorithms=["HS256"],
             issuer="manageink-api", audience="llink-api",
-            options={"require": ["sub", "uid", "crypt_id", "store_id", "role", "scope", "iat", "nbf", "exp", "jti"]},
+            options={"require": ["sub", "uid", "crypt_id", "scope", "iat", "nbf", "exp", "jti"]},
         )
     except jwt.PyJWTError:
         raise HTTPException(
@@ -81,25 +81,65 @@ def _decode_manageink_sso_token(token: str, request: Request) -> dict:
             headers={"WWW-Authenticate": "Bearer"},
         ) from None
 
-    if request.url.path != "/api/chat":
-        raise HTTPException(status_code=403, detail="Ce ticket ManageInk est limité à l'API de chat.")
     crypt_id = str(claims.get("crypt_id") or "").strip().upper()
-    expected_uid = "manageink_" + crypt_id.lower()
+    if not re.fullmatch(r"INK_[A-HJ-NP-Z2-9]{15}", crypt_id) or claims.get("sub") != crypt_id:
+        raise HTTPException(status_code=401, detail="L'identité du ticket ManageInk est invalide.")
+
+    if claims.get("scope") == "llink:chat":
+        expected_uid = "manageink_" + crypt_id.lower()
+        if (
+            claims.get("uid") != expected_uid
+            or not str(claims.get("store_id") or "").strip()
+            or claims.get("role") not in {"owner", "admin", "manager_stock", "cashier"}
+        ):
+            raise HTTPException(status_code=401, detail="Les autorisations du ticket ManageInk sont invalides.")
+        if request.url.path != "/api/chat":
+            raise HTTPException(status_code=403, detail="Ce ticket ManageInk est limité à l'API de chat.")
+        return {
+            "uid": expected_uid, "crypt_id": crypt_id,
+            "store_id": str(claims["store_id"]), "role": str(claims["role"]),
+            "auth_source": "manageink",
+        }
+
+    if claims.get("scope") == "chatink":
+        expected_uid = "chatink_" + crypt_id.lower()
+        if claims.get("uid") != expected_uid:
+            raise HTTPException(status_code=401, detail="L'identité du ticket CRYPT est invalide.")
+        if not request.url.path.startswith("/api/chatink/"):
+            raise HTTPException(status_code=403, detail="Ce ticket CRYPT est limité à la messagerie ChatInk.")
+        return {
+            "uid": expected_uid, "crypt_id": crypt_id,
+            "email": str(claims.get("email") or ""),
+            "full_name": str(claims.get("full_name") or ""),
+            "auth_source": "crypt",
+        }
+
+    raise HTTPException(status_code=401, detail="La portée du ticket ManageInk est invalide.")
+
+
+def _decode_chatink_local_token(token: str, request: Request) -> dict:
+    """Vérifie un compte autonome ChatInk, strictement limité aux routes ChatInk."""
+    secret = get_settings().chatink_auth_secret
+    if len(secret) < 32:
+        raise HTTPException(status_code=503, detail="Les comptes indépendants ChatInk ne sont pas configurés.")
+    try:
+        claims = jwt.decode(
+            token, secret, algorithms=["HS256"],
+            issuer="chatink-auth", audience="llink-api",
+            options={"require": ["sub", "uid", "email", "full_name", "scope", "iat", "nbf", "exp", "jti"]},
+        )
+    except jwt.PyJWTError:
+        raise HTTPException(status_code=401, detail="Session ChatInk invalide ou expirée.") from None
     if (
-        not re.fullmatch(r"INK_[A-HJ-NP-Z2-9]{15}", crypt_id)
-        or claims.get("sub") != crypt_id
-        or claims.get("uid") != expected_uid
-        or claims.get("scope") != "llink:chat"
-        or not str(claims.get("store_id") or "").strip()
-        or claims.get("role") not in {"owner", "admin", "manager_stock", "cashier"}
+        not request.url.path.startswith("/api/chatink/")
+        or claims.get("scope") != "chatink:local"
+        or claims.get("uid") != claims.get("sub")
+        or not str(claims.get("uid") or "").startswith("chatink_local_")
     ):
-        raise HTTPException(status_code=401, detail="Les autorisations du ticket ManageInk sont invalides.")
+        raise HTTPException(status_code=403, detail="Ce compte indépendant est limité à ChatInk.")
     return {
-        "uid": expected_uid,
-        "crypt_id": crypt_id,
-        "store_id": str(claims["store_id"]),
-        "role": str(claims["role"]),
-        "auth_source": "manageink",
+        "uid": str(claims["uid"]), "email": str(claims["email"]),
+        "full_name": str(claims["full_name"]), "auth_source": "chatink",
     }
 
 
@@ -126,7 +166,16 @@ def get_optional_user(
         # A malformed bearer token is never downgraded to an anonymous session.
         return _decode_firebase_token(token_value)
     if algorithm == "HS256":
-        return _decode_manageink_sso_token(token_value, request)
+        try:
+            unverified = jwt.decode(token_value, options={"verify_signature": False, "verify_exp": False})
+        except jwt.PyJWTError:
+            raise HTTPException(status_code=401, detail="Jeton interne invalide.") from None
+        issuer = unverified.get("iss")
+        if issuer == "manageink-api":
+            return _decode_manageink_sso_token(token_value, request)
+        if issuer == "chatink-auth":
+            return _decode_chatink_local_token(token_value, request)
+        raise HTTPException(status_code=401, detail="Émetteur de jeton non autorisé.")
     if algorithm != "RS256":
         raise HTTPException(
             status_code=401,

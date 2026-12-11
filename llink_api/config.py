@@ -12,6 +12,7 @@ DEFAULT_CORS_ORIGINS = (
     "http://127.0.0.1:3000",
     "https://klgaby440-lang.github.io",
     "https://class-net-p.vercel.app",
+    "https://chat-ink-crypt.vercel.app",
     "tauri://localhost",
     "http://tauri.localhost",
     "https://tauri.localhost",
@@ -64,6 +65,7 @@ def _hourly_credit_limits() -> dict[str, float]:
 @dataclass(frozen=True)
 class Settings:
     firebase_config: str | None
+    firebase_storage_bucket: str
     gemini_api_key: str
     huggingface_token: str
     resend_api_key: str
@@ -92,6 +94,7 @@ class Settings:
     think_service_token: str
     think_sso_secret: str
     manageink_llink_sso_secret: str
+    chatink_auth_secret: str
 
 
 def get_settings() -> Settings:
@@ -114,6 +117,7 @@ def get_settings() -> Settings:
 
     return Settings(
         firebase_config=os.getenv("FIREBASE_CONFIG"),
+        firebase_storage_bucket=os.getenv("FIREBASE_STORAGE_BUCKET", "").strip(),
         gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
         huggingface_token=os.getenv("HF_TOKEN", ""),
         resend_api_key=os.getenv("RESEND_API_KEY", ""),
@@ -143,4 +147,5 @@ def get_settings() -> Settings:
         think_service_token=os.getenv("THINK_SERVICE_TOKEN", "").strip(),
         think_sso_secret=os.getenv("THINK_SSO_SECRET", "").strip(),
         manageink_llink_sso_secret=os.getenv("MANAGEINK_LLINK_SSO_SECRET", "").strip(),
+        chatink_auth_secret=os.getenv("CHATINK_AUTH_SECRET", "").strip(),
     )

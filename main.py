@@ -3,7 +3,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from llink_api.api.routes import agent, attachment, chat, crypt_console, data, health, history, library, live, media, planner, usage, users, work, work_tools
+from llink_api.api.routes import agent, attachment, chat, chatink, crypt_console, data, health, history, internal, library, live, media, planner, usage, users, work, work_tools
 from llink_api.config import get_settings
 from llink_api.middleware import RequestBodyLimitMiddleware
 
@@ -24,7 +24,7 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),
         # Autorise aussi les URL de prévisualisation Vercel du seul projet PrimeInk.
-        allow_origin_regex=r"https://class-net-p(?:-[a-z0-9-]+)?\.vercel\.app",
+        allow_origin_regex=r"https://(?:(?:class-net-p(?:-[a-z0-9-]+)?)|(?:chat-ink-crypt(?:-[a-z0-9-]+)?))\.vercel\.app",
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
@@ -32,7 +32,9 @@ def create_app() -> FastAPI:
     )
 
     application.include_router(health.router)
+    application.include_router(internal.router)
     application.include_router(users.router)
+    application.include_router(chatink.router)
     application.include_router(crypt_console.router)
     application.include_router(chat.router)
     application.include_router(agent.router)
