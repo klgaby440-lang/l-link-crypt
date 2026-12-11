@@ -262,320 +262,287 @@ applyAll();
 </script>
 
 <style id="chatink-live-style">
-#ciLiveLaunch,#ciInstall{position:fixed;right:14px;z-index:10000;border:0;border-radius:999px;padding:11px 16px;font:600 13px Poppins,Arial,sans-serif;box-shadow:0 8px 26px #0005;cursor:pointer}
-#ciLiveLaunch{top:14px;background:#8de0b2;color:#10251b}
-#ciInstall{top:62px;background:#fff;color:#20251f}
-#ciLive{position:fixed;inset:0;z-index:20000;background:#101310;color:#f4f7f4;font:14px Poppins,Arial,sans-serif;display:none}
-#ciLive.on{display:flex;flex-direction:column}
-#ciLive *{box-sizing:border-box}
-#ciLive .ci-head{height:62px;flex:none;display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid #ffffff19;background:#181d19}
-#ciLive .ci-head strong{font-size:17px}
-#ciLive .ci-head button,#ciLive button{cursor:pointer}
-#ciLive .ci-close{margin-left:auto;background:#29332b;border:0;color:#fff;border-radius:10px;padding:9px 12px}
-#ciLive .ci-layout{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:0;flex:1}
-#ciLive .ci-side{border-right:1px solid #ffffff19;padding:14px;overflow:auto}
-#ciLive .ci-main{min-width:0;display:flex;flex-direction:column;min-height:0}
-#ciLive input,#ciLive textarea{width:100%;border:1px solid #48544a;background:#1d241f;color:#fff;border-radius:10px;padding:10px;font:inherit}
-#ciLive .ci-btn{border:0;border-radius:10px;background:#8de0b2;color:#10251b;padding:10px 14px;font-weight:700}
-#ciLive .ci-muted{color:#9eaaa0;font-size:12px}
-#ciLive .ci-user,#ciLive .ci-conv{width:100%;text-align:left;border:1px solid #ffffff1a;background:#1d241f;color:#fff;border-radius:12px;padding:11px;margin:7px 0}
-#ciLive .ci-conv small{display:block;color:#9eaaa0;margin-top:3px}
-#ciLive .ci-profile{padding:12px;border:1px solid #ffffff1a;border-radius:12px;margin-top:14px}
-#ciLive .ci-msgs{flex:1;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:10px}
-#ciLive .ci-bubble{max-width:min(620px,86%);padding:11px 13px;border-radius:15px;background:#26312a;align-self:flex-start;overflow-wrap:anywhere}
-#ciLive .ci-bubble.me{align-self:flex-end;background:#285b42}
-#ciLive .ci-bubble small{display:block;color:#bec9bf;font-size:10px;margin-top:6px}
-#ciLive .ci-attach{display:block;background:#1c2820;border:1px solid #54745f;color:#dff9e8;padding:8px 10px;border-radius:9px;margin-top:8px}
-#ciLive .ci-compose{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;padding:12px;border-top:1px solid #ffffff19;background:#181d19}
-#ciLive .ci-compose textarea{resize:none;min-height:44px;max-height:110px}
-#ciLive .ci-status{padding:7px 14px;color:#9eaaa0;font-size:11px}
-#ciLive .ci-auth{margin:auto;width:min(480px,calc(100% - 28px));background:#1b221d;padding:22px;border:1px solid #ffffff25;border-radius:18px;box-shadow:0 25px 80px #0009}
-#ciLive .ci-auth h2{margin:0 0 8px}
-#ciLive .ci-auth label{display:block;margin:12px 0 5px}
-#ciLive .ci-auth .ci-btn{width:100%;margin-top:10px}
-#ciLive .ci-auth .ci-secondary{background:#303a32;color:#fff}
-#ciLive .ci-error{color:#ffb4ac;white-space:pre-wrap;margin-top:10px}
-#ciLive .ci-tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-#ciLive .ci-tools button{border:0;border-radius:8px;padding:6px 9px;background:#2d3830;color:#fff}
-@media(max-width:700px){
- #ciLive .ci-layout{grid-template-columns:1fr}
- #ciLive .ci-side{max-height:38vh;border-right:0;border-bottom:1px solid #ffffff19}
- #ciLive .ci-main{min-height:45vh}
- #ciLive .ci-head{height:54px}
- #ciLive .ci-compose{grid-template-columns:minmax(0,1fr) auto}
- #ciLive .ci-compose #ciAttach{grid-column:1/-1}
-}
+.ci-page{max-width:900px;margin:0 auto}.ci-panel{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin:12px 0}.ci-title{font-size:19px;margin:0 0 5px}.ci-muted{color:var(--mut);font-size:12px;line-height:1.5}.ci-fields{display:grid;gap:10px;margin-top:14px}.ci-fields label{font-size:12px;color:var(--mut);display:grid;gap:5px}.ci-fields input,.ci-fields textarea,.ci-search input{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;width:100%;min-width:0}.ci-fields textarea{min-height:90px;resize:vertical}.ci-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.ci-action{background:var(--ink);color:var(--bg);border:0;border-radius:12px;padding:10px 14px;font:inherit;font-size:13px;cursor:pointer}.ci-secondary{background:var(--card2);color:var(--ink);border:1px solid var(--line)}.ci-error{color:#d65d5d;font-size:12px;margin-top:8px;min-height:16px}.ci-toolbar{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}.ci-search{margin:12px 0}.ci-search input{height:46px}.ci-results{display:grid;gap:7px;margin:8px 0}.ci-result,.ci-conv{width:100%;display:flex;align-items:center;gap:11px;text-align:left;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);cursor:pointer}.ci-result small,.ci-conv small{display:block;color:var(--mut);font-size:11px;margin-top:3px}.ci-avatar{width:46px;height:46px;flex:0 0 46px;border-radius:50%;background:var(--card2);display:grid;place-items:center;overflow:hidden;font-weight:700}.ci-avatar img{width:100%;height:100%;object-fit:cover}.ci-section-title{font-size:15px;margin:18px 0 8px}.ci-status{font-size:11px;color:var(--mut);padding:8px 2px;min-height:22px}.ci-chat-page .r{align-items:center}.ci-chat-page .chat{min-height:38vh;display:flex;flex-direction:column;gap:10px;padding:10px 0 20px}.ci-chat-page .b{max-width:86%;overflow-wrap:anywhere}.ci-chat-page .b small{display:block;font-size:10px;color:var(--mut);margin-top:5px}.ci-chat-page .b.me small{color:inherit;opacity:.72}.ci-chat-page .comp{position:sticky;bottom:0;padding:8px 0 max(8px,env(safe-area-inset-bottom));background:var(--bg);z-index:3}.ci-chat-page .inp{display:flex;gap:7px;align-items:center}.ci-chat-page .inp input{flex:1;min-width:0}.ci-attach-button{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);width:42px;height:42px;font-size:20px}.ci-profile-head{display:flex;align-items:center;gap:15px;flex-wrap:wrap}.ci-profile-head .ci-avatar{width:90px;height:90px;flex-basis:90px}.ci-profile-info{min-width:0;flex:1}.ci-profile-bio{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}.ci-photo-select{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--card2);border-radius:12px;padding:9px 12px;font-size:12px;cursor:pointer}.ci-home-search{border:1px solid var(--line);border-radius:18px;padding:13px;background:var(--card);margin-bottom:16px}.ci-home-search h3{font-size:15px;margin:0 0 8px}.ci-home-search input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}.ci-empty{border:1px dashed var(--line);padding:18px;border-radius:14px;color:var(--mut);font-size:13px;text-align:center}.ci-profile-page .wrap,.ci-my-profile-page .wrap{max-width:760px;margin:0 auto}
 </style>
-<button id="ciLiveLaunch" type="button">Messagerie Chat Ink</button>
-<button id="ciInstall" type="button">Installer l’application</button>
-<div id="ciLive" aria-modal="true" role="dialog" aria-label="Messagerie Chat Ink">
- <div class="ci-head"><strong>Chat Ink · Messagerie</strong><span id="ciWho" class="ci-muted">Non connecté</span><button class="ci-close" id="ciClose">Fermer</button></div>
- <div id="ciAuthPanel" class="ci-auth">
-  <h2>Bienvenue sur Chat Ink</h2>
-  <p class="ci-muted">Connecte-toi avec ton compte CRYPT ou crée un compte Chat Ink indépendant.</p>
-  <label>Identifiant CRYPT (e-mail ou code INK)</label><input id="ciCryptId" autocomplete="username" placeholder="E-mail ou INK_…">
-  <label>Mot de passe CRYPT</label><input id="ciCryptPassword" type="password" autocomplete="current-password">
-  <button id="ciCryptLogin" class="ci-btn">Continuer avec CRYPT</button>
-  <div style="height:1px;background:#ffffff20;margin:18px 0"></div>
-  <label>E-mail pour Chat Ink uniquement</label><input id="ciEmail" type="email" autocomplete="email" placeholder="nom@exemple.com">
-  <label>Mot de passe</label><input id="ciPassword" type="password" minlength="10" autocomplete="new-password" placeholder="8 caractères minimum">
-  <button id="ciChatLogin" class="ci-btn ci-secondary">Se connecter à Chat Ink</button>
-  <button id="ciChatRegister" class="ci-btn ci-secondary">Créer un compte Chat Ink</button>
-  <div id="ciAuthError" class="ci-error" role="alert"></div>
- </div>
- <div id="ciWorkspace" class="ci-layout" hidden>
-  <aside class="ci-side">
-   <label>Rechercher un nom d’utilisateur</label>
-   <input id="ciSearch" placeholder="ex. gaby_01" autocomplete="off">
-   <div id="ciSearchResults"></div>
-   <h3>Conversations</h3>
-   <div id="ciConversations"></div>
-   <div class="ci-profile">
-    <div class="ci-muted">Mon profil public</div>
-    <label>Nom d’utilisateur</label><input id="ciUsername" maxlength="30">
-    <label>Nom affiché</label><input id="ciDisplayName" maxlength="80">
-    <button id="ciSaveProfile" class="ci-btn" style="margin-top:8px">Enregistrer mon profil</button>
-    <button id="ciSignOut" class="ci-btn ci-secondary" style="margin-top:8px;width:100%">Déconnexion</button>
-   </div>
-  </aside>
-  <section class="ci-main">
-   <div class="ci-head" style="height:auto"><b id="ciConversationTitle">Choisis une conversation</b></div>
-   <div id="ciMessages" class="ci-msgs"><div class="ci-muted">Recherche un utilisateur pour commencer une conversation privée.</div></div>
-   <div class="ci-status" id="ciStatus">Les messages sont synchronisés avec Llink.</div>
-   <div class="ci-compose">
-    <div><textarea id="ciText" placeholder="Écris un message…" rows="1"></textarea><div class="ci-tools"><button type="button" data-ci-emoji="😀">😀</button><button type="button" data-ci-emoji="😂">😂</button><button type="button" data-ci-emoji="❤️">❤️</button><button type="button" data-ci-emoji="🙏">🙏</button><button type="button" data-ci-emoji="🔥">🔥</button></div></div>
-    <button id="ciAttach" class="ci-btn" type="button">Joindre</button>
-    <button id="ciSend" class="ci-btn" type="button">Envoyer</button>
-    <input id="ciFile" type="file" multiple hidden>
-   </div>
-  </section>
- </div>
-</div>
 <script type="module" id="chatink-live-app">
 const API="https://llink-usz9.onrender.com";
 const MANAGE="https://manageink.onrender.com";
 const STORE_KEY="chatink-crypt-token";
 const $=id=>document.getElementById(id);
+const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let liveToken=sessionStorage.getItem(STORE_KEY)||"";
 let liveAuthType=sessionStorage.getItem("chatink-token-type")||"crypt";
-let currentProfile=null,currentConversation=null,pollHandle=null,searchDelay=null;
-let firebaseAuth=null,firebaseSdk=null;
+let currentProfile=null,currentConversation=null,currentPeerUsername="",pollHandle=null,searchDelay=null,selectedAvatar=null,avatarPreviewUrl=null,viewReturnPage="messages";
+let installPrompt=null;
 const headers=()=>({"Content-Type":"application/json","Authorization":"Bearer "+liveToken});
 async function api(path,options={}){
- if(liveAuthType==="firebase"){
-  await initFirebase();
-  if(!firebaseAuth.currentUser)throw new Error("Reconnecte-toi à ton compte Chat Ink.");
-  liveToken=await firebaseAuth.currentUser.getIdToken();
-  sessionStorage.setItem(STORE_KEY,liveToken);
- }
  const response=await fetch(API+path,{...options,headers:{...headers(),...(options.headers||{})},cache:"no-store"});
  const data=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error(data.detail||"Le serveur Chat Ink est momentanément indisponible.");
  return data;
 }
-function errorTo(el,message){$(el).textContent=message||"Une erreur est survenue."}
-function showLive(){ $("ciLive").classList.add("on"); if(!liveToken){$("ciAuthPanel").hidden=false;$("ciWorkspace").hidden=true;} }
-function closeLive(){ $("ciLive").classList.remove("on");if(pollHandle){clearInterval(pollHandle);pollHandle=null;} }
-function setToken(value,type="crypt"){liveToken=value;liveAuthType=type;sessionStorage.setItem(STORE_KEY,value);sessionStorage.setItem("chatink-token-type",type);}
-function clearToken(){liveToken="";sessionStorage.removeItem(STORE_KEY);sessionStorage.removeItem("chatink-token-type");liveAuthType="crypt";currentProfile=null;currentConversation=null;if(firebaseAuth&&firebaseSdk)firebaseSdk.signOut(firebaseAuth).catch(()=>{});}
-async function initFirebase(){
- if(firebaseAuth)return;
- const [{initializeApp,getApps},{getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged}] = await Promise.all([
-  import("https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js"),
-  import("https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js")
- ]);
- firebaseSdk={createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged};
- const config={apiKey:"AIzaSyDJPf1206nZjpw58OOnCpX4Gq9YFFQ0nUU",authDomain:"llink-ee40e.firebaseapp.com",projectId:"llink-ee40e"};
- const app=getApps().length?getApps()[0]:initializeApp(config);
- firebaseAuth=getAuth(app);
- if(liveAuthType==="firebase"){
-  await new Promise((resolve,reject)=>{
-   const unsub=firebaseSdk.onAuthStateChanged(firebaseAuth,user=>{unsub();user?resolve(user):reject(new Error("Session Chat Ink expirée. Reconnecte-toi."));},reject);
-  });
- }
+function toastCI(message){const el=$("toast");if(el){el.textContent=message;el.classList.add("s");setTimeout(()=>el.classList.remove("s"),2200)}}
+function setToken(value,type){liveToken=value;liveAuthType=type||"crypt";sessionStorage.setItem(STORE_KEY,value);sessionStorage.setItem("chatink-token-type",liveAuthType);}
+function clearToken(){liveToken="";sessionStorage.removeItem(STORE_KEY);sessionStorage.removeItem("chatink-token-type");currentProfile=null;currentConversation=null;currentPeerUsername="";selectedAvatar=null;if(pollHandle){clearInterval(pollHandle);pollHandle=null;}}
+function renderAuthPage(){
+ const root=$("v");if(!root)return;
+ root.innerHTML='<div class="wrap ci-page ci-messages-page"><section class="ci-panel"><h2 class="ci-title">Messages privés</h2><p class="ci-muted">Connecte-toi avec ton compte CRYPT ou crée un compte Chat Ink indépendant.</p><div class="ci-fields"><label>Identifiant CRYPT (e-mail ou code INK)<input id="ciCryptId" autocomplete="username" placeholder="E-mail ou INK_…"></label><label>Mot de passe CRYPT<input id="ciCryptPassword" type="password" autocomplete="current-password"></label><button id="ciCryptLogin" class="ci-action">Continuer avec CRYPT</button><div class="ci-muted">Ou utilise un compte Chat Ink indépendant.</div><label>E-mail<input id="ciEmail" type="email" autocomplete="email" placeholder="nom@exemple.com"></label><label>Mot de passe (10 caractères minimum)<input id="ciPassword" type="password" minlength="10" autocomplete="new-password"></label><div class="ci-actions"><button id="ciChatLogin" class="ci-action ci-secondary">Se connecter</button><button id="ciChatRegister" class="ci-action">Créer un compte</button></div><div id="ciAuthError" class="ci-error" role="alert"></div></div></section><p class="ci-muted">La recherche des membres et les conversations sont disponibles après connexion.</p></div>';
 }
+function renderMessagesPage(){
+ const root=$("v");if(!root)return;
+ if(!liveToken||!currentProfile){renderAuthPage();return;}
+ root.innerHTML='<div class="wrap ci-page ci-messages-page"><div class="ci-toolbar"><div><h2 class="ci-title">Messages</h2><div class="ci-muted">Tes conversations privées</div></div><div class="ci-actions" style="margin:0"><button class="ci-action ci-secondary" data-ci-my-profile>Mon profil</button><button class="ci-action ci-secondary" data-ci-install>Installer</button><button class="ci-action ci-secondary" data-ci-signout>Déconnexion</button></div></div><div class="ci-search"><input id="ciSearch" autocomplete="off" placeholder="Rechercher un nom ou un @nom_utilisateur"></div><div id="ciSearchResults" class="ci-results"></div><h3 class="ci-section-title">Discussions récentes</h3><div id="ciConversations" class="ci-results"><div class="ci-empty">Chargement des conversations…</div></div><div id="ciStatus" class="ci-status"></div></div>';
+ loadConversations().catch(e=>setStatus(e.message));
+}
+function setStatus(message){const el=$("ciStatus");if(el)el.textContent=message||"";}
 async function connectWithCrypt(){
- errorTo("ciAuthError","");
  const identifier=$("ciCryptId").value.trim(),password=$("ciCryptPassword").value;
  if(!identifier||!password)throw new Error("Saisis ton identifiant et ton mot de passe CRYPT.");
  const response=await fetch(MANAGE+"/api/chatink/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({identifier,password}),cache:"no-store"});
  const data=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error(data.detail||"Connexion CRYPT refusée.");
- setToken(data.access_token);
- await openWorkspace();
+ setToken(data.access_token,"crypt");await openWorkspace();
 }
 async function connectWithChatInk(create){
- errorTo("ciAuthError","");
  const email=$("ciEmail").value.trim(),password=$("ciPassword").value;
  if(!email||!password)throw new Error("Saisis ton e-mail et ton mot de passe.");
  const endpoint=create?"/api/chatink/auth/register":"/api/chatink/auth/login";
- const body=create
-  ? {email,password,display_name:(email.split("@")[0]||"Utilisateur").slice(0,80)}
-  : {identifier:email,password};
- const response=await fetch(API+endpoint,{
-  method:"POST",headers:{"Content-Type":"application/json"},
-  body:JSON.stringify(body),cache:"no-store"
- });
+ const body=create?{email,password,display_name:(email.split("@")[0]||"Utilisateur").slice(0,80)}:{identifier:email,password};
+ const response=await fetch(API+endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"});
  const data=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error(data.detail||"Connexion Chat Ink impossible.");
- setToken(data.access_token,"local");
- await openWorkspace();
+ setToken(data.access_token,"local");await openWorkspace();
 }
-function formatDate(value){try{return new Date(value).toLocaleString()}catch(_){return""}}
 async function openWorkspace(){
- const data=await api("/api/chatink/profile");
- currentProfile=data.profile;
- $("ciAuthPanel").hidden=true;$("ciWorkspace").hidden=false;
- $("ciWho").textContent=currentProfile.display_name||currentProfile.username;
- $("ciUsername").value=currentProfile.username||"";
- $("ciDisplayName").value=currentProfile.display_name||"";
- await loadConversations();
+ const data=await api("/api/chatink/profile");currentProfile=data.profile;
+ if($("pageTitle")?.textContent==="Messages")renderMessagesPage();
+ else ensureHomeSearch();
  if(pollHandle)clearInterval(pollHandle);
- pollHandle=setInterval(()=>{loadConversations().catch(()=>{});if(currentConversation)loadMessages().catch(()=>{})},4000);
+ pollHandle=setInterval(()=>{if(!liveToken)return;loadConversations().catch(()=>{});if(currentConversation&&document.querySelector(".ci-chat-page"))loadMessages().catch(()=>{})},5000);
 }
 async function loadConversations(){
- const data=await api("/api/chatink/conversations");
- const host=$("ciConversations");host.innerHTML="";
+ if(!liveToken)return;
+ const data=await api("/api/chatink/conversations"),host=$("ciConversations");
+ if(!host)return;
+ host.innerHTML="";
  for(const conv of data.conversations||[]){
-  const other=(conv.participants||[]).find(id=>id!==currentProfile.uid);
-  const label=conv.participant_profiles?.[other]||{};
+  const other=(conv.participants||[]).find(id=>id!==currentProfile?.uid),label=conv.participant_profiles?.[other]||{};
   const button=document.createElement("button");button.className="ci-conv";
-  button.innerHTML="<b></b><small></small>";
-  button.querySelector("b").textContent=label.display_name||label.username||"Conversation";
-  button.querySelector("small").textContent=conv.last_message||"Nouvelle conversation";
-  button.onclick=()=>openConversation(conv.id,label);
+  const avatar=document.createElement("span");avatar.className="ci-avatar";avatar.textContent=(label.display_name||label.username||"C").slice(0,1).toUpperCase();
+  const body=document.createElement("span");body.style.flex="1";body.style.minWidth="0";
+  const name=document.createElement("b");name.textContent=label.display_name||label.username||"Conversation";
+  const preview=document.createElement("small");preview.textContent=conv.last_message||"Nouvelle conversation";
+  body.append(name,preview);button.append(avatar,body);button.dataset.ciConversation=conv.id;button.dataset.ciUsername=label.username||"";
   host.appendChild(button);
  }
+ if(!host.children.length)host.innerHTML='<div class="ci-empty">Aucune conversation pour le moment. Recherche une personne pour commencer.</div>';
 }
-async function searchUsers(){
- const q=$("ciSearch").value.trim();$("ciSearchResults").innerHTML="";
- if(q.length<2)return;
+async function searchUsers(query,hostId,returnPage){
+ const host=$(hostId);if(!host)return;
+ host.innerHTML="";
+ const q=String(query||"").trim();
+ if(q.length<2){if(q)host.textContent="Saisis au moins deux caractères.";return;}
+ if(!liveToken){host.innerHTML='<div class="ci-muted">Connecte-toi depuis la rubrique Messages pour rechercher des membres. <button class="ci-action ci-secondary" data-p="messages">Connexion</button></div>';return;}
  const data=await api("/api/chatink/users?q="+encodeURIComponent(q));
  for(const item of data.users||[]){
-  const button=document.createElement("button");button.className="ci-user";
-  button.textContent=(item.display_name||item.username)+" · @"+item.username;
-  button.onclick=async()=>{try{const result=await api("/api/chatink/conversations",{method:"POST",body:JSON.stringify({username:item.username})});await loadConversations();await openConversation(result.conversation_id,item)}catch(e){$("ciStatus").textContent=e.message}};
-  $("ciSearchResults").appendChild(button);
+  const button=document.createElement("button");button.className="ci-result";button.dataset.ciUser=item.username;button.dataset.ciReturn=returnPage||"messages";
+  const avatar=document.createElement("span");avatar.className="ci-avatar";
+  if(item.avatar_url){const img=document.createElement("img");img.src=item.avatar_url;img.alt="";avatar.appendChild(img)}else avatar.textContent=(item.display_name||item.username||"?").slice(0,1).toUpperCase();
+  const body=document.createElement("span");body.style.flex="1";body.style.minWidth="0";
+  const name=document.createElement("b");name.textContent=item.display_name||item.username;
+  const username=document.createElement("small");username.textContent="@"+item.username;
+  const bio=document.createElement("small");bio.textContent=item.bio||item.about||"Consulter le profil";
+  body.append(name,username,bio);button.append(avatar,body);host.appendChild(button);
  }
- if(!$("ciSearchResults").children.length)$("ciSearchResults").textContent="Aucun utilisateur trouvé.";
+ if(!host.children.length)host.innerHTML='<div class="ci-empty">Aucun membre trouvé.</div>';
+}
+async function openPublicProfile(username,returnPage){
+ viewReturnPage=returnPage||"messages";
+ const data=await api("/api/chatink/users/"+encodeURIComponent(username));
+ renderPublicProfile(data.profile);
+}
+function renderPublicProfile(profile){
+ const root=$("v");if(!root)return;
+ const avatar=profile.avatar_url?'<img src="'+esc(profile.avatar_url)+'" alt="Photo de '+esc(profile.display_name)+'">':'<span class="ci-avatar">'+esc((profile.display_name||profile.username||"?").slice(0,1).toUpperCase())+'</span>';
+ const website=profile.website?'<p><a href="'+esc(profile.website)+'" target="_blank" rel="noopener noreferrer">'+esc(profile.website)+'</a></p>':"";
+ root.innerHTML='<div class="wrap ci-page ci-profile-page"><button class="ci-action ci-secondary" data-ci-back="'+esc(viewReturnPage)+'">‹ Retour</button><section class="ci-panel"><div class="ci-profile-head"><div class="ci-avatar">'+avatar+'</div><div class="ci-profile-info"><h2 class="ci-title">'+esc(profile.display_name||profile.username)+'</h2><div class="ci-muted">@'+esc(profile.username)+'</div></div></div><div class="ci-profile-bio" style="margin-top:16px">'+esc(profile.bio||"")+'</div>'+(profile.about?'<h3 class="ci-section-title">À propos</h3><div class="ci-profile-bio">'+esc(profile.about)+'</div>':"")+(profile.location?'<p class="ci-muted" style="margin-top:12px">Lieu : '+esc(profile.location)+'</p>':"")+website+'<div class="ci-actions"><button class="ci-action" data-ci-start-chat="'+esc(profile.username)+'">Envoyer un message</button></div></section></div>';
+}
+function renderMyProfileEditor(){
+ if(!currentProfile){renderAuthPage();return;}
+ const root=$("v");if(!root)return;
+ const profile=currentProfile,avatar=profile.avatar_url?'<img id="ciAvatarPreview" src="'+esc(profile.avatar_url)+'" alt="Ma photo de profil">':'<span id="ciAvatarFallback">'+esc((profile.display_name||"?").slice(0,1).toUpperCase())+'</span>';
+ root.innerHTML='<div class="wrap ci-page ci-my-profile-page"><button class="ci-action ci-secondary" data-ci-back="messages">‹ Retour aux messages</button><section class="ci-panel"><h2 class="ci-title">Mon profil public</h2><div class="ci-profile-head" style="margin:14px 0"><div class="ci-avatar" id="ciAvatarBox">'+avatar+'</div><div class="ci-profile-info"><b>'+esc(profile.display_name||"Mon profil")+'</b><div class="ci-muted">Cette photo et ces informations seront visibles par les autres membres.</div><label class="ci-photo-select" style="margin-top:9px">Choisir une photo<input id="ciAvatarFile" type="file" accept="image/jpeg,image/png,image/webp" hidden></label></div></div><div class="ci-fields"><label>Nom d’utilisateur<input id="ciUsername" maxlength="30" value="'+esc(profile.username||"")+'" placeholder="nom_utilisateur"></label><label>Nom affiché<input id="ciDisplayName" maxlength="80" value="'+esc(profile.display_name||"")+'"></label><label>Présentation courte<input id="ciBio" maxlength="240" value="'+esc(profile.bio||"")+'" placeholder="Une phrase pour te présenter"></label><label>À propos de moi<textarea id="ciAbout" maxlength="500" placeholder="Parle de tes centres d’intérêt, de tes activités…">'+esc(profile.about||"")+'</textarea></label><label>Ville ou pays<input id="ciLocation" maxlength="100" value="'+esc(profile.location||"")+'" placeholder="Ex. Bukavu, RDC"></label><label>Site web<input id="ciWebsite" maxlength="180" value="'+esc(profile.website||"")+'" placeholder="https://…"></label></div><div class="ci-actions"><button id="ciSaveProfile" class="ci-action">Enregistrer le profil</button></div><div id="ciStatus" class="ci-status"></div><p class="ci-muted">Photo acceptée : JPG, PNG ou WebP, maximum 5 Mo.</p></section></div>';
+}
+async function saveProfile(){
+ const body={username:$("ciUsername").value.trim(),display_name:$("ciDisplayName").value.trim(),bio:$("ciBio").value.trim(),about:$("ciAbout").value.trim(),location:$("ciLocation").value.trim(),website:$("ciWebsite").value.trim()};
+ if(selectedAvatar){
+  if(selectedAvatar.size>5000000)throw new Error("La photo ne doit pas dépasser 5 Mo.");
+  const session=await api("/api/chatink/profile/avatar-upload-session",{method:"POST",body:JSON.stringify({filename:selectedAvatar.name,content_type:selectedAvatar.type,size:selectedAvatar.size})});
+  const upload=await fetch(session.upload_url,{method:"PUT",headers:{"Content-Range":"bytes 0-"+(selectedAvatar.size-1)+"/"+selectedAvatar.size},body:selectedAvatar});
+  if(!upload.ok)throw new Error("Le transfert de la photo a échoué ("+upload.status+").");
+  body.avatar_path=session.storage_path;
+ }
+ const data=await api("/api/chatink/profile",{method:"PUT",body:JSON.stringify(body)});
+ currentProfile=data.profile;selectedAvatar=null;
+ if(avatarPreviewUrl){URL.revokeObjectURL(avatarPreviewUrl);avatarPreviewUrl=null;}
+ renderMyProfileEditor();setStatus("Profil enregistré.");
+}
+function renderChatView(label){
+ const root=$("v");if(!root)return;
+ const name=label.display_name||label.username||"Conversation privée";
+ root.innerHTML='<div class="wrap ci-page ci-chat-page"><div class="r" style="margin:6px 0 14px"><button class="ic" data-ci-back="messages">‹</button><button class="ci-result" style="flex:1;background:transparent;border:0;padding:5px" data-ci-view-profile="'+esc(label.username||"")+'"><span><b>'+esc(name)+'</b><small>@'+esc(label.username||"membre")+'</small></span></button></div><div class="chat" id="ciMessages"><div class="ci-empty">Chargement des messages…</div></div><div id="ciStatus" class="ci-status"></div><div class="comp"><div class="inp"><button class="ci-attach-button" type="button" data-ci-attach aria-label="Joindre un fichier">＋</button><input id="in" autocomplete="off" placeholder="Écris un message…"><button class="go" type="button" id="snd">↑</button></div><input id="ciFile" type="file" multiple hidden></div></div>';
 }
 async function openConversation(id,label){
- currentConversation=id;
- $("ciConversationTitle").textContent=label.display_name||label.username||"Conversation privée";
+ currentConversation=id;currentPeerUsername=label.username||"";
+ renderChatView(label);
  await loadMessages();
 }
-function safeText(s){return String(s??"")}
+function formatDate(value){try{return new Date(value).toLocaleString()}catch(_){return""}}
 async function loadMessages(){
  if(!currentConversation)return;
- const data=await api("/api/chatink/conversations/"+currentConversation+"/messages?limit=100");
- const host=$("ciMessages");host.innerHTML="";
+ const data=await api("/api/chatink/conversations/"+currentConversation+"/messages?limit=100"),host=$("ciMessages");
+ if(!host)return;
+ host.innerHTML="";
  for(const msg of data.messages||[]){
-  const box=document.createElement("div");box.className="ci-bubble"+(msg.sender_uid===currentProfile.uid?" me":"");
-  const content=document.createElement("div");content.textContent=safeText(msg.text);box.appendChild(content);
+  const box=document.createElement("div");box.className="b"+(msg.sender_uid===currentProfile.uid?" me":"");
+  if(msg.text){const content=document.createElement("span");content.className="t";content.textContent=msg.text;box.appendChild(content)}
   for(const file of msg.attachments||[]){
-   if(file.deleted){const gone=document.createElement("small");gone.textContent="Fichier livré et supprimé du stockage.";box.appendChild(gone);continue;}
+   if(file.deleted){const gone=document.createElement("small");gone.textContent="Fichier livré puis supprimé du stockage.";box.appendChild(gone);continue;}
    if(file.download_url){
-    const b=document.createElement("button");b.className="ci-attach";b.textContent="Télécharger : "+file.filename+" ("+(Number(file.size)/1048576).toFixed(2)+" Mo)";
-    b.onclick=()=>downloadAttachment(msg.id,file,b);box.appendChild(b);
-   } else {
-    const note=document.createElement("small");note.textContent="Pièce jointe en attente ou déjà supprimée.";box.appendChild(note);
-   }
+    const button=document.createElement("button");button.className="ci-action ci-secondary";button.style.marginTop="8px";button.textContent="Télécharger : "+file.filename+" ("+(Number(file.size)/1048576).toFixed(2)+" Mo)";
+    button.addEventListener("click",()=>downloadAttachment(msg.id,file,button));box.appendChild(button);
+   }else{const note=document.createElement("small");note.textContent="Pièce jointe en attente ou expirée.";box.appendChild(note)}
   }
-  const time=document.createElement("small");time.textContent=(msg.sender_name||"Utilisateur")+" · "+formatDate(msg.created_at);box.appendChild(time);
-  host.appendChild(box);
+  const time=document.createElement("small");time.textContent=(msg.sender_name||"Membre")+" · "+formatDate(msg.created_at);box.appendChild(time);host.appendChild(box);
  }
+ if(!host.children.length)host.innerHTML='<div class="ci-empty">Aucun message. Écris le premier.</div>';
  host.scrollTop=host.scrollHeight;
 }
 async function downloadAttachment(messageId,file,button){
  button.disabled=true;button.textContent="Réception du fichier…";
  try{
   const response=await fetch(file.download_url);if(!response.ok)throw new Error("Téléchargement impossible.");
-  if(window.showSaveFilePicker && response.body){
-   const handle=await window.showSaveFilePicker({suggestedName:file.filename||"fichier"});
-   const writable=await handle.createWritable();
-   await response.body.pipeTo(writable);
+  if(window.showSaveFilePicker&&response.body){
+   const handle=await window.showSaveFilePicker({suggestedName:file.filename||"fichier"}),writable=await handle.createWritable();await response.body.pipeTo(writable);
   }else{
-   const blob=await response.blob();
-   const url=URL.createObjectURL(blob),a=document.createElement("a");
-   a.href=url;a.download=file.filename||"fichier";document.body.appendChild(a);a.click();a.remove();
-   setTimeout(()=>URL.revokeObjectURL(url),60000);
+   const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=file.filename||"fichier";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
   }
   await api("/api/chatink/conversations/"+currentConversation+"/messages/"+messageId+"/delivered",{method:"POST"});
-  button.textContent="Reçu · supprimé du serveur";
-  await loadMessages();
- }catch(e){button.disabled=false;button.textContent="Réessayer : "+(file.filename||"fichier");$("ciStatus").textContent=e.message;}
+  button.textContent="Reçu · fichier supprimé";await loadMessages();
+ }catch(e){button.disabled=false;button.textContent="Réessayer : "+(file.filename||"fichier");setStatus(e.message)}
 }
 async function uploadOne(file){
- const session=await api("/api/chatink/attachments/upload-session",{method:"POST",body:JSON.stringify({
-  conversation_id:currentConversation,filename:file.name,content_type:file.type||"application/octet-stream",size:file.size
- })});
+ const session=await api("/api/chatink/attachments/upload-session",{method:"POST",body:JSON.stringify({conversation_id:currentConversation,filename:file.name,content_type:file.type||"application/octet-stream",size:file.size})});
  const chunkSize=session.chunk_size||8388608;let offset=0,failures=0;
  while(offset<file.size){
-  const end=Math.min(offset+chunkSize,file.size)-1;
-  const part=file.slice(offset,end+1);
+  const end=Math.min(offset+chunkSize,file.size)-1,part=file.slice(offset,end+1);
   try{
    const response=await fetch(session.upload_url,{method:"PUT",headers:{"Content-Range":"bytes "+offset+"-"+end+"/"+file.size},body:part});
-   if(response.status===308){
-    const range=response.headers.get("Range");
-    offset=range?Math.min(file.size,Number(range.split("-").pop())+1):end+1;
-   }else if(response.ok){offset=end+1;}
-   else if(response.status>=500)throw new Error("Serveur de stockage temporairement indisponible.");
+   if(response.status===308){const range=response.headers.get("Range");offset=range?Math.min(file.size,Number(range.split("-").pop())+1):end+1}
+   else if(response.ok)offset=end+1;
+   else if(response.status>=500)throw new Error("Stockage temporairement indisponible.");
    else throw new Error("Échec du transfert ("+response.status+").");
-   failures=0;
-   $("ciStatus").textContent="Envoi : "+Math.round(offset/file.size*100)+" %";
+   failures=0;setStatus("Envoi : "+Math.round(offset/file.size*100)+" %");
   }catch(error){
-   failures++;
-   if(failures>4)throw error;
-   await new Promise(resolve=>setTimeout(resolve,Math.min(1500*failures,6000)));
+   failures++;if(failures>4)throw error;await new Promise(resolve=>setTimeout(resolve,Math.min(1500*failures,6000)));
    const probe=await fetch(session.upload_url,{method:"PUT",headers:{"Content-Range":"bytes */"+file.size}});
-   if(probe.status===308){
-    const range=probe.headers.get("Range");
-    offset=range?Math.min(file.size,Number(range.split("-").pop())+1):offset;
-   }else if(probe.ok){offset=file.size;}
-   else throw error;
+   if(probe.status===308){const range=probe.headers.get("Range");offset=range?Math.min(file.size,Number(range.split("-").pop())+1):0}
+   else if(probe.ok)offset=file.size;else throw error;
   }
  }
  return session.attachment_id;
 }
 async function sendMessage(){
- if(!currentConversation)throw new Error("Ouvre d'abord une conversation.");
- const text=$("ciText").value.trim(),files=Array.from($("ciFile").files||[]);
- if(!text&&!files.length)return;
- $("ciSend").disabled=true;
+ if(!currentConversation)throw new Error("Ouvre d’abord une conversation.");
+ const input=$("in"),files=Array.from($("ciFile")?.files||[]),textValue=input?.value.trim()||"";
+ if(!textValue&&!files.length)return;
+ const send=$("snd");if(send)send.disabled=true;
  try{
-  const attachments=[];
-  for(const file of files)attachments.push(await uploadOne(file));
-  await api("/api/chatink/conversations/"+currentConversation+"/messages",{method:"POST",body:JSON.stringify({text,attachments})});
-  $("ciText").value="";$("ciFile").value="";$("ciStatus").textContent="Message envoyé.";
-  await loadMessages();await loadConversations();
- }finally{$("ciSend").disabled=false;}
+  const attachments=[];for(const file of files)attachments.push(await uploadOne(file));
+  await api("/api/chatink/conversations/"+currentConversation+"/messages",{method:"POST",body:JSON.stringify({text:textValue,attachments})});
+  input.value="";if($("ciFile"))$("ciFile").value="";setStatus("Message envoyé.");await loadMessages();await loadConversations();
+ }finally{if(send)send.disabled=false}
 }
-async function saveProfile(){
- const profile=await api("/api/chatink/profile",{method:"PUT",body:JSON.stringify({
-  username:$("ciUsername").value.trim(),display_name:$("ciDisplayName").value.trim(),bio:""
- })});
- currentProfile=profile.profile;$("ciWho").textContent=currentProfile.display_name+" · @"+currentProfile.username;
- $("ciStatus").textContent="Profil enregistré.";
+async function startConversation(username){
+ const result=await api("/api/chatink/conversations",{method:"POST",body:JSON.stringify({username})});
+ await loadConversations();await openConversation(result.conversation_id,{username:username,display_name:username});
 }
-$("ciLiveLaunch").addEventListener("click",()=>{showLive();if(liveToken)openWorkspace().catch(e=>{clearToken();$("ciAuthPanel").hidden=false;errorTo("ciAuthError",e.message)})});
-$("ciClose").addEventListener("click",closeLive);
-$("ciCryptLogin").addEventListener("click",()=>connectWithCrypt().catch(e=>errorTo("ciAuthError",e.message)));
-$("ciChatLogin").addEventListener("click",()=>connectWithChatInk(false).catch(e=>errorTo("ciAuthError",e.message)));
-$("ciChatRegister").addEventListener("click",()=>connectWithChatInk(true).catch(e=>errorTo("ciAuthError",e.message)));
-$("ciSearch").addEventListener("input",()=>{clearTimeout(searchDelay);searchDelay=setTimeout(()=>searchUsers().catch(e=>$("ciStatus").textContent=e.message),250)});
-$("ciSend").addEventListener("click",()=>sendMessage().catch(e=>$("ciStatus").textContent=e.message));
-$("ciAttach").addEventListener("click",()=>$("ciFile").click());
-$("ciSaveProfile").addEventListener("click",()=>saveProfile().catch(e=>$("ciStatus").textContent=e.message));
-$("ciSignOut").addEventListener("click",()=>{clearToken();if(pollHandle)clearInterval(pollHandle);$("ciWorkspace").hidden=true;$("ciAuthPanel").hidden=false;$("ciWho").textContent="Déconnecté";});
-$("ciText").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage().catch(err=>$("ciStatus").textContent=err.message)}});
-document.querySelectorAll("[data-ci-emoji]").forEach(b=>b.addEventListener("click",()=>{$("ciText").value+=$("ciText").value?" "+b.dataset.ciEmoji:b.dataset.ciEmoji;$("ciText").focus()}));
-$("ciInstall").addEventListener("click",async()=>{
- if(window.ciInstallPrompt){window.ciInstallPrompt.prompt();await window.ciInstallPrompt.userChoice;window.ciInstallPrompt=null;return;}
- alert(/iPhone|iPad|iPod/.test(navigator.userAgent)?"Sur Safari : touche Partager, puis « Sur l’écran d’accueil ».":"Dans Chrome : ouvre le menu ⋮ puis choisis « Installer l’application » ou « Ajouter à l’écran d’accueil ».");
+function routeBack(page){
+ const button=document.querySelector('[data-p="'+page+'"]');
+ if(button){button.click();return}
+ if(page==="messages"){renderMessagesPage();return}
+ if(page==="home"){location.hash="";toastCI("Retour à l’accueil.")}
+}
+function ensureHomeSearch(){
+ if(!document.querySelector(".top.home-head"))return;
+ const host=document.querySelector("#v .wrap");
+ if(!host||host.querySelector(".ci-home-search")||host.closest(".ci-profile-page")||host.closest(".ci-my-profile-page"))return;
+ const block=document.createElement("section");block.className="ci-home-search";
+ block.innerHTML='<h3>Rechercher des membres</h3><input id="ciHomeSearch" autocomplete="off" placeholder="Nom ou @nom_utilisateur"><div id="ciHomeResults" class="ci-results"></div>';
+ host.insertBefore(block,host.firstChild);
+}
+function syncPage(){
+ const title=$("pageTitle")?.textContent?.trim()||"",root=$("v");
+ if(!root)return;
+ if(title==="Messages"){
+  if(root.querySelector(".ci-messages-page,.ci-chat-page,.ci-profile-page,.ci-my-profile-page"))return;
+  if(liveToken)openWorkspace().catch(e=>{clearToken();renderAuthPage();const err=$("ciAuthError");if(err)err.textContent=e.message});
+  else renderMessagesPage();
+ }else if(title==="Profil"){
+  if(!root.querySelector(".ci-my-profile-page"))renderMyProfileEditor();
+ }else if(document.querySelector(".top.home-head")&&!root.querySelector(".ci-profile-page,.ci-my-profile-page"))ensureHomeSearch();
+}
+let observer=null;
+function startObserver(){
+ const root=$("v"),top=document.querySelector(".top");
+ if(root&&window.MutationObserver){observer=new MutationObserver(()=>syncPage());observer.observe(root,{childList:true,subtree:true});if(top)observer.observe(top,{attributes:true,attributeFilter:["class"]})}
+ syncPage();
+}
+document.addEventListener("input",event=>{
+ const target=event.target;
+ if(target?.id==="ciHomeSearch"||target?.id==="ciSearch"){
+  const id=target.id,host=id==="ciHomeSearch"?"ciHomeResults":"ciSearchResults",back=id==="ciHomeSearch"?"home":"messages";
+  clearTimeout(searchDelay);searchDelay=setTimeout(()=>searchUsers(target.value,host,back).catch(e=>{const h=$(host);if(h)h.textContent=e.message}),250);
+ }
+ if(target?.id==="ciAvatarFile"){
+  selectedAvatar=target.files?.[0]||null;
+  const box=$("ciAvatarBox");
+  if(selectedAvatar&&box){if(avatarPreviewUrl)URL.revokeObjectURL(avatarPreviewUrl);avatarPreviewUrl=URL.createObjectURL(selectedAvatar);box.innerHTML='<img id="ciAvatarPreview" src="'+avatarPreviewUrl+'" alt="Aperçu de la photo">'}
+ }
 });
-window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();window.ciInstallPrompt=e;$("ciInstall").style.display="block"});
-if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(e=>console.warn("Chat Ink PWA",e));
-if(liveToken){showLive();openWorkspace().catch(()=>{clearToken();$("ciAuthPanel").hidden=false})}
+document.addEventListener("click",async event=>{
+ const button=event.target.closest("button,[data-ci-user]");if(!button)return;
+ try{
+  if(button.id==="ciCryptLogin"){const error=$("ciAuthError");if(error)error.textContent="";await connectWithCrypt();return}
+  if(button.id==="ciChatLogin"||button.id==="ciChatRegister"){const error=$("ciAuthError");if(error)error.textContent="";await connectWithChatInk(button.id==="ciChatRegister");return}
+  if(button.dataset.ciUser){await openPublicProfile(button.dataset.ciUser,button.dataset.ciReturn||"messages");return}
+  if(button.dataset.ciConversation){await openConversation(button.dataset.ciConversation,{username:button.dataset.ciUsername,display_name:button.querySelector("b")?.textContent||"Conversation"});return}
+  if(button.dataset.ciStartChat){await startConversation(button.dataset.ciStartChat);return}
+  if(button.dataset.ciViewProfile){if(button.dataset.ciViewProfile)await openPublicProfile(button.dataset.ciViewProfile,"messages");return}
+  if(button.dataset.ciBack){routeBack(button.dataset.ciBack);return}
+  if(button.hasAttribute("data-ci-my-profile")){renderMyProfileEditor();return}
+  if(button.id==="ciSaveProfile"){button.disabled=true;try{await saveProfile()}finally{button.disabled=false}return}
+  if(button.hasAttribute("data-ci-attach")){$("ciFile")?.click();return}
+  if(button.hasAttribute("data-ci-signout")){clearToken();renderMessagesPage();return}
+  if(button.hasAttribute("data-ci-install")){
+   if(installPrompt){installPrompt.prompt();await installPrompt.userChoice;installPrompt=null}
+   else alert(/iPhone|iPad|iPod/.test(navigator.userAgent)?"Sur Safari : touche Partager, puis « Sur l’écran d’accueil ».":"Dans Chrome : ouvre le menu ⋮ puis choisis « Installer l’application » ou « Ajouter à l’écran d’accueil ».");
+  }
+ }catch(error){const el=$("ciAuthError");if(el)el.textContent=error.message;else setStatus(error.message)}
+});
+document.addEventListener("click",event=>{
+ const button=event.target.closest("#snd");
+ if(!button||!document.querySelector(".ci-chat-page"))return;
+ event.preventDefault();event.stopImmediatePropagation();sendMessage().catch(e=>setStatus(e.message));
+},true);
+document.addEventListener("keydown",event=>{
+ if(event.target?.id==="in"&&event.key==="Enter"&&!event.shiftKey&&document.querySelector(".ci-chat-page")){
+  event.preventDefault();event.stopImmediatePropagation();sendMessage().catch(e=>setStatus(e.message));
+ }
+},true);
+window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPrompt=event});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(error=>console.warn("Chat Ink PWA",error));
+startObserver();
+if(liveToken){api("/api/chatink/profile").then(data=>{currentProfile=data.profile;ensureHomeSearch();if($("pageTitle")?.textContent==="Messages")renderMessagesPage();if(pollHandle)clearInterval(pollHandle);pollHandle=setInterval(()=>{if(currentConversation&&document.querySelector(".ci-chat-page"))loadMessages().catch(()=>{});if(document.querySelector(".ci-messages-page"))loadConversations().catch(()=>{})},5000)}).catch(()=>clearToken())}
 </script>
-
 </body></html>
