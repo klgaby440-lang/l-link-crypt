@@ -11,7 +11,7 @@ function showAuthError(message){
 }
 const headers=authToken=>({"Content-Type":"application/json","Authorization":"Bearer "+authToken});
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let me=null,activeTab="messages",activeGroup=null,groupPoll=null,call=null,pc=null,localStream=null,callPoll=null,lastSignal=0,lastIncoming="",authLoaded=false,pendingIce=[];
+let me=null,activeTab="messages",activeGroup=null,groupPoll=null,call=null,pc=null,localStream=null,callPoll=null,lastSignal=0,lastIncoming="",authLoaded=false,pendingIce=[],appPresenceHandle=null;
 const css=[
 ".ci-hybrid-tabs{display:flex;gap:7px;overflow:auto;padding:10px 0 13px;scrollbar-width:none}",
 ".ci-hybrid-tabs button{white-space:nowrap;border:1px solid var(--line);border-radius:18px;padding:9px 13px;background:var(--card);color:var(--ink);font:inherit;font-size:12px;font-weight:600}",
@@ -125,7 +125,8 @@ async function acceptIncoming(){if(!call?.incoming)return;const peer=await getPe
 async function endCall(state="ended",send=true){const current=call;if(send&&current){try{await api("/api/chatink/calls/"+current.id+"/state",json("POST",{state}))}catch(e){console.warn(e)}}if(callPoll)clearInterval(callPoll);callPoll=null;if(pc){pc.close();pc=null}if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null}call=null;lastSignal=0;pendingIce=[];if($("hiCallOverlay"))$("hiCallOverlay").classList.remove("open")}
 async function pollIncoming(){if(!token()||call)return;try{const d=await api("/api/chatink/calls/active"),incoming=(d.calls||[]).find(c=>c.caller_uid!==me?.uid&&c.state==="ringing"&&c.id!==lastIncoming);if(!incoming)return;lastIncoming=incoming.id;call={id:incoming.id,mode:incoming.mode,incoming:true};lastSignal=0;showCall("Appel "+(incoming.mode==="video"?"vidéo entrant":"audio entrant"),true);await processSignals();startSignalPolling()}catch(e){console.debug("Incoming call",e)}}
 function mountCallButtons(){const page=document.querySelector(".ci-chat-page:not(.ci-hybrid-group-chat)");if(!page||page.querySelector("[data-hi-call]"))return;const id=page.dataset.ciConversation;if(!id)return;const head=page.querySelector(".r");if(!head)return;const actions=document.createElement("div");actions.className="ci-hybrid-actions";actions.style.margin="0";actions.innerHTML='<button data-hi-call="audio" data-conversation="'+esc(id)+'" aria-label="Appel audio">☎</button><button data-hi-call="video" data-conversation="'+esc(id)+'" aria-label="Appel vidéo">▣</button>';head.appendChild(actions)}
-async function initAuth(){if(authLoaded||!token())return;authLoaded=true;try{const d=await api("/api/chatink/profile");me=d.profile;try{window.chatInkCryptAccount=JSON.parse(localStorage.getItem("chatink-crypt-account")||sessionStorage.getItem("chatink-crypt-account")||"null")||{uid:me?.uid,email:me?.email,crypt_id:me?.crypt_id,full_name:me?.display_name};}catch(_){window.chatInkCryptAccount={uid:me?.uid,email:me?.email,crypt_id:me?.crypt_id,full_name:me?.display_name};}setInterval(pollIncoming,15000);const aiHost=$("am");if(aiHost)aiHost.dataset.appMounted="";appMountLlink();appMountProfile().catch(()=>{});appMountFeed().catch(()=>{});appMountPlaces().catch(()=>{});appMountMap().catch(()=>{})}catch(e){authLoaded=false;console.warn("Chat Ink profile",e)}}
+async function pingMyPresence(){if(!token())return;try{await api("/api/chatink/presence/ping",{method:"POST"})}catch(error){console.debug("Chat Ink presence",error)}}
+async function initAuth(){if(authLoaded||!token())return;authLoaded=true;try{const d=await api("/api/chatink/profile");me=d.profile;try{window.chatInkCryptAccount=JSON.parse(localStorage.getItem("chatink-crypt-account")||sessionStorage.getItem("chatink-crypt-account")||"null")||{uid:me?.uid,email:me?.email,crypt_id:me?.crypt_id,full_name:me?.display_name};}catch(_){window.chatInkCryptAccount={uid:me?.uid,email:me?.email,crypt_id:me?.crypt_id,full_name:me?.display_name};}setInterval(pollIncoming,15000);await pingMyPresence();appPresenceHandle=setInterval(pingMyPresence,45000);const aiHost=$("am");if(aiHost)aiHost.dataset.appMounted="";appMountLlink();appMountProfile().catch(()=>{});appMountFeed().catch(()=>{});appMountPlaces().catch(()=>{});appMountMap().catch(()=>{})}catch(e){authLoaded=false;console.warn("Chat Ink profile",e)}}
 /* Application-wide integration: real feeds, settings, profile, and L-Link. */
 let appFeedRows=[],appFeedBusy=false,appFeedKey="",appFeedTab="pour",appAiHistory=[],appAiBusy=false,appAiLevel="velora",appAiMode="chat";
 let appSettings=null,appSettingsBusy=false,appSelectedPlace=null,appPlaces=[],appPlaceSearchTimer=null,appMapMarkers=[],appMapReady=null,appMapPending=false;
@@ -701,6 +702,8 @@ async function appRequestDeletion(){
  appNotify(result.message||"Demande enregistrée.");return result;
 }
 async function appSignOut(){
+ try{await api("/api/chatink/presence/offline",{method:"POST"})}catch(_){}
+ if(appPresenceHandle)clearInterval(appPresenceHandle);appPresenceHandle=null;
  for(const key of ["chatink-crypt-token","chatink-token-type","chatink-crypt-account","chatink-session-expires-at"]){localStorage.removeItem(key);sessionStorage.removeItem(key)}
  window.chatInkCryptAccount=null;
  location.reload();
@@ -823,6 +826,20 @@ async function appSyncSettingsToServer(){
  catch(error){console.warn("Chat Ink settings sync",error);appNotify("Réglages non synchronisés : "+error.message)}
  finally{appSettingsBusy=false}
 }
+
+async function appOpenMemoriesManager(){
+ const result=await api("/api/chatink/places?limit=150");
+ const places=(result.places||[]).filter(place=>place.saved_by_me);
+ const host=$("sh");if(!host)throw new Error("Le panneau des souvenirs est indisponible.");
+ host.innerHTML='<div class="edh"><button class="ic" data-app-profile-close>✕</button><b>Mes souvenirs enregistrés</b><span></span></div><div class="ci-hybrid-grid" style="padding:12px">'+(places.length?places.map(place=>'<article class="ci-hybrid-card"><div class="ci-hybrid-row"><div style="flex:1;min-width:0"><b>'+esc(place.name)+'</b><div class="ci-hybrid-muted">'+esc(place.address||[place.city,place.country].filter(Boolean).join(", "))+'</div><small>'+Number(place.memories_count||0)+' souvenir(s)</small></div><button class="ci-hybrid-btn" data-hi-place-open="'+esc(place.id)+'">Ouvrir</button><button class="ci-hybrid-btn" data-hi-memory-remove="'+esc(place.id)+'">Retirer</button></div></article>').join(""):'<div class="ci-empty">Aucun lieu enregistré dans tes souvenirs.</div>')+'</div>';
+ $("sheet")?.classList.add("on");
+}
+async function appRemoveSavedMemoryPlace(placeId){
+ await api("/api/chatink/places/"+encodeURIComponent(placeId)+"/save",{method:"DELETE"});
+ appNotify("Lieu retiré de tes souvenirs enregistrés.");
+ await appOpenMemoriesManager();
+}
+window.chatInkManageMemories=appOpenMemoriesManager;
 async function appLoadSettings(force=false){
  if(!token()||(appSettings&&!force))return;
  try{
