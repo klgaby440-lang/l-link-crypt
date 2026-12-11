@@ -187,6 +187,187 @@ function ensureGoogleButton(){
  const text=host.querySelector(".ci-title");
  if(text)text.insertAdjacentElement("afterend",button);else host.prepend(button);
 }
+
+/* Application-wide integration: real feeds, settings, profile, and L-Link. */
+let appFeedRows=[],appFeedBusy=false,appFeedKey="",appFeedTab="pour",appAiHistory=[],appAiBusy=false,appAiLevel="velora",appAiMode="chat";
+let appSettings=null,appSettingsBusy=false,appSelectedPlace=null,appPlaces=[],appPlaceSearchTimer=null,appMapMarkers=[],appMapReady=null,appMapPending=false;
+const appCategory=["all","learning","laugh","inspiration","relax"];
+function appNotify(message){const toast=$("toast");if(toast){toast.textContent=message;toast.classList.add("s");setTimeout(()=>toast.classList.remove("s"),2400)}else status(message)}
+function appNeedLogin(){return '<div class="ci-hybrid-card"><b>Connecte-toi avec Google</b><p class="ci-hybrid-muted">Ton compte Firebase Llink donne accès aux publications, lieux, paramètres et à L-Link.</p><button class="ci-hybrid-btn primary" data-hi-google>Continuer avec Google</button></div>'}
+function appPostHtml(post){
+ const author=post.author||{},username=author.username||"",name=author.display_name||username||"Membre";
+ let html='<article class="ci-hybrid-card ci-app-post" data-app-post="'+esc(post.id)+'"><div class="ci-hybrid-post-head">'+avatar(author.avatar_url,name)+'<div style="min-width:0;flex:1"><button class="ci-app-author" data-app-profile="'+esc(username)+'">'+esc(name)+'</button><div class="ci-hybrid-muted">@'+esc(username)+'</div></div><span class="ci-hybrid-muted">'+new Date(post.created_at||Date.now()).toLocaleDateString()+'</span></div>';
+ if(post.caption)html+='<p class="ci-app-caption">'+esc(post.caption)+'</p>';
+ for(const media of post.media||[]){
+  if(!media.url)continue;
+  if(String(media.content_type||"").startsWith("video/"))html+='<video class="ci-hybrid-feed-media" src="'+esc(media.url)+'" controls playsinline preload="metadata"></video>';
+  else html+='<img class="ci-hybrid-feed-media" src="'+esc(media.url)+'" alt="Publication de '+esc(name)+'" loading="lazy">';
+ }
+ if(post.place_id)html+='<div class="ci-hybrid-muted">Publication associée à un lieu</div>';
+ html+='<div class="ci-hybrid-actions"><button data-app-like="'+esc(post.id)+'">'+(post.liked_by_me?"♥ ":"♡ ")+'<span>'+Number(post.likes_count||0)+'</span></button><button data-app-comments="'+esc(post.id)+'">Commentaires · '+Number(post.comments_count||0)+'</button><button data-app-save="'+esc(post.id)+'">Enregistrer</button><button data-app-share="'+esc(post.id)+'">Partager</button></div></article>';
+ return html;
+}
+async function appLoadFeed(category="all",limit=40){
+ if(appFeedBusy)return appFeedRows;
+ appFeedBusy=true;
+ try{const q=category&&category!=="all"?"&category="+encodeURIComponent(category):"";const d=await api("/api/chatink/posts/feed?limit="+limit+q);appFeedRows=d.posts||[];return appFeedRows}
+ finally{appFeedBusy=false}
+}
+async function appMountFeed(){
+ const title=$("pageTitle")?.textContent?.trim()||"";
+ const isHome=!!document.querySelector(".top.home-head");
+ const isVideo=title==="Vidéos";
+ if(!isHome&&!isVideo)return;
+ const root=$("v");if(!root)return;
+ const host=isVideo?root.querySelector(".vlist"):root.querySelector(".car");
+ if(!host)return;
+ const selected=root.querySelector(isVideo?".choice-row button.on":".pills button.on");
+ const index=selected?Number(selected.dataset.vm??selected.dataset.m??0):0;
+ const category=appCategory[index]||"all";
+ const key=(isHome?"home":"video")+":"+category+":"+(appFeedTab||"pour");
+ if(host.dataset.appFeedKey===key)return;
+ host.dataset.appFeedKey=key;
+ if(!token()){host.innerHTML=appNeedLogin();return}
+ host.innerHTML='<div class="ci-empty">Chargement des publications…</div>';
+ try{
+  let rows=await appLoadFeed(category,60);
+  if(appFeedTab==="abos"&&me?.username){const f=await api("/api/chatink/users/"+encodeURIComponent(me.username)+"/following");const set=new Set((f.users||[]).map(x=>x.uid||x.username));rows=rows.filter(x=>set.has(x.author?.uid)||set.has(x.author?.username))}
+  if(appFeedTab==="saved"){const d=await api("/api/chatink/saved");rows=d.posts||[]}
+  host.innerHTML=rows.length?rows.map(appPostHtml).join(""):'<div class="ci-empty">Aucune publication disponible. Publie le premier souvenir ou explore une autre catégorie.</div>';
+ }catch(error){host.innerHTML='<div class="ci-empty">'+esc(error.message)+'</div>'}
+ if(isHome){
+  const grid=root.querySelector(".grid");
+  if(grid){grid.innerHTML="";grid.className="ci-hybrid-grid ci-home-places";const places=appPlaces.length?appPlaces.slice(0,4):await appLoadPlaces().then(x=>x.slice(0,4)).catch(()=>[]);for(const p of places){const b=document.createElement("button");b.className="tile";b.dataset.hiPlaceOpen=p.id;b.innerHTML='<span>'+esc(p.name)+'<small>'+Number(p.memories_count||0)+' souvenirs</small></span>';grid.appendChild(b)}}
+  const sec=root.querySelector(".sec");if(sec&&sec.textContent.includes("Marseille"))sec.textContent="Découvre les lieux et souvenirs partagés par la communauté.";
+  const tabs=root.querySelector(".video-tabs");if(tabs){tabs.innerHTML=[["pour","Pour toi"],["abos","Suivis"],["saved","Enregistrés"]].map(([k,l])=>'<button data-app-feed-tab="'+k+'" class="'+(appFeedTab===k?"on":"")+'">'+l+'</button>').join("")}
+ }
+}
+async function appRefreshFeed(){appFeedKey="";const root=$("v");root?.querySelector(".car")?.removeAttribute("data-app-feed-key");root?.querySelector(".vlist")?.removeAttribute("data-app-feed-key");await appMountFeed()}
+async function appHandleLike(button){
+ const id=button.dataset.appLike,liked=button.dataset.liked==="yes"||button.textContent.trim().startsWith("♥");
+ const result=await api("/api/chatink/posts/"+encodeURIComponent(id)+"/likes",{method:liked?"DELETE":"POST"});
+ button.dataset.liked=result.liked?"yes":"no";button.innerHTML=(result.liked?"♥ ":"♡ ")+'<span>'+result.likes_count+'</span>';
+}
+async function appHandleSave(button){
+ const id=button.dataset.appSave,saved=button.dataset.saved==="yes";
+ await api("/api/chatink/posts/"+encodeURIComponent(id)+"/save",{method:saved?"DELETE":"POST"});
+ button.dataset.saved=saved?"no":"yes";button.textContent=saved?"Enregistrer":"Enregistré";
+ appNotify(saved?"Publication retirée des favoris":"Publication enregistrée");
+}
+async function appSharePost(id){
+ const url=location.origin+"/chatink/#post="+encodeURIComponent(id);
+ if(navigator.share){await navigator.share({title:"Chat Ink",text:"Regarde cette publication sur Chat Ink",url})}
+ else if(navigator.clipboard){await navigator.clipboard.writeText(url);appNotify("Lien copié")}
+ else appNotify(url);
+}
+function appRenderAiMessage(text,meMessage){
+ const host=$("am");if(!host)return null;
+ const node=document.createElement("div");node.className="b"+(meMessage?" me":"");node.textContent=text;host.appendChild(node);host.scrollTop=host.scrollHeight;return node;
+}
+function appHistoryKey(){return "chatink-ai-history:"+String(me?.uid||"local")}
+function appMountLlink(){
+ if(($("pageTitle")?.textContent||"").trim()!=="L‑Link"&&($("pageTitle")?.textContent||"").trim()!=="L-Link")return;
+ const host=$("am"),head=document.querySelector(".ai-head"),composer=document.querySelector(".ai-wrap .comp");if(!host||!composer)return;
+ if(!host.dataset.appMounted){
+  host.dataset.appMounted="yes";
+  try{appAiHistory=JSON.parse(localStorage.getItem(appHistoryKey())||"[]")}catch(_){appAiHistory=[]}
+  host.innerHTML="";
+  for(const item of appAiHistory){appRenderAiMessage(item.text,item.role==="user")}
+ }
+ if(head&&!$("hiAiModel")){
+  const controls=document.createElement("div");controls.className="ci-ai-controls";
+  controls.innerHTML='<label>Modèle <select id="hiAiModel"><option value="velora">VELORA · Rapide</option><option value="satori">SATORI</option><option value="noetra">NOETRA</option><option value="auren">AUREN</option><option value="omnis">OMNIS</option></select></label><button id="hiAiMode" data-mode="chat">Chat</button><span id="hiAiCredits" class="ci-hybrid-muted">Compte Llink</span>';
+  head.insertAdjacentElement("afterend",controls);
+ }
+ if(!composer.querySelector("[data-ai-ready]")){
+  const note=document.createElement("div");note.dataset.aiReady="yes";note.className="ci-hybrid-muted";note.textContent="L-Link utilise le compte Google et les crédits Llink du même projet.";composer.appendChild(note);
+ }
+ loadAppCredits().catch(()=>{});
+}
+async function loadAppCredits(){
+ const el=$("hiAiCredits");if(!el||!token())return;
+ try{const d=await api("/api/credits/wallet");const w=d.wallet||d;const amount=w.online_available??w.online_credits??w.available??null;el.textContent=amount===null?"Compte Llink connecté":"Crédits disponibles : "+amount}
+ catch(_){el.textContent="Compte Llink connecté"}
+}
+async function sendAppAiMessage(text){
+ const message=String(text||"").trim();if(!message||appAiBusy)return;
+ if(!$("am"))return;
+ appAiBusy=true;
+ const send=$("as");if(send)send.disabled=true;
+ appRenderAiMessage(message,true);
+ const pending=appRenderAiMessage("L-Link réfléchit…",false);
+ try{
+  const authToken=await accessToken();if(!authToken)throw new Error("Connecte-toi avec Google pour utiliser L-Link.");
+  const level=$("hiAiModel")?.value||appAiLevel;appAiLevel=level;
+  const modelIds={velora:"gemini-3.5-flash-lite",satori:"glm-4.7-flash",noetra:"MiniMax-M3.1-Flash",auren:"deepseek-flash",omnis:"glm-5"};
+  const history=appAiHistory.slice(-24).map(x=>({role:x.role==="assistant"?"assistant":"user",text:x.text}));
+  const payload={message,history,model:modelIds[level]||modelIds.velora,level,effort:"normal",mode:appAiMode,source:"chatink",preferences:"Réponds en français sauf demande contraire. Tu es L-Link, l’assistant intégré à Chat Ink. Ne prétends pas avoir publié, modifié ou envoyé quelque chose sans l’avoir réellement exécuté."};
+  const endpoint=appAiMode==="work"?"/api/work/agent":"/api/chat";
+  const response=await fetch(API+endpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+authToken},body:JSON.stringify(payload),cache:"no-store"});
+  if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.detail||"L-Link a refusé la requête ("+response.status+").")}
+  if(!response.body)throw new Error("Le serveur n’a pas renvoyé de flux de réponse.");
+  const reader=response.body.getReader(),decoder=new TextDecoder();let full="";
+  while(true){const {value,done}=await reader.read();if(done)break;full+=decoder.decode(value,{stream:true});pending.textContent=full||"…";$("am").scrollTop=$("am").scrollHeight}
+  full+=decoder.decode();pending.textContent=full.trim()||"L-Link n’a renvoyé aucun texte.";
+  appAiHistory.push({role:"user",text:message},{role:"assistant",text:pending.textContent});
+  appAiHistory=appAiHistory.slice(-48);localStorage.setItem(appHistoryKey(),JSON.stringify(appAiHistory));
+  loadAppCredits().catch(()=>{});
+ }catch(error){pending.textContent="Erreur : "+error.message;appNotify(error.message)}
+ finally{appAiBusy=false;if(send)send.disabled=false}
+}
+async function appUpdateProfile(){
+ const name=$("profName")?.value.trim()||me?.display_name||"Utilisateur";
+ const bio=$("profBio")?.value.trim()||"";
+ if(!me)throw new Error("Connecte-toi avec Google.");
+ if(!/^[a-z0-9_.]{3,30}$/i.test(me.username||""))throw new Error("Ton nom d’utilisateur doit être configuré dans Mon profil depuis Messages.");
+ const selected=[...document.querySelectorAll("[data-lang].on")].map(x=>x.dataset.lang);
+ const body={username:me.username,display_name:name,bio,about:me.about||"",location:me.location||"",website:me.website||""};
+ await api("/api/chatink/profile",{method:"PUT",body:JSON.stringify(body)});
+ me={...me,display_name:name,bio,languages:selected};appNotify("Profil enregistré dans ton compte Firebase.");return me;
+}
+async function appMountProfile(){
+ if(($("pageTitle")?.textContent||"").trim()!=="Profil"||!token())return;
+ const root=$("v");if(!root||root.dataset.appProfile==="yes")return;root.dataset.appProfile="yes";
+ try{
+  const d=await api("/api/chatink/profile");me=d.profile||me;
+  const name=$("profName"),bio=$("profBio");if(name)name.value=me.display_name||"";if(bio)bio.value=me.bio||"";
+  const stats=root.querySelectorAll(".profile-cover .stat b");
+  if(stats[0])stats[0].textContent=String(me.followers_count||0);
+  if(stats[1])stats[1].textContent=String(me.following_count||0);
+  if(stats[2])stats[2].textContent=String(me.posts_count||0);
+  const grid=root.querySelector(".profile-grid");
+  if(grid){const posts=await api("/api/chatink/users/"+encodeURIComponent(me.username)+"/posts");grid.innerHTML=(posts.posts||[]).map(p=>p.media?.[0]?.url?'<button data-app-profile-post="'+esc(p.id)+'"><img src="'+esc(p.media[0].url)+'" alt="" loading="lazy"></button>':'<button data-app-profile-post="'+esc(p.id)+'"><span>'+esc((p.caption||"").slice(0,70))+'</span></button>').join("")||'<div class="ci-empty">Aucune publication.</div>'}
+ }catch(error){root.dataset.appProfile="no";appNotify(error.message)}
+}
+async function appSyncSettingsToServer(){
+ if(!token()||appSettingsBusy)return;
+ let current={};try{current=JSON.parse(localStorage.getItem("chatink-settings")||"{}")}catch(_){}
+ const allowed=["lang","country","theme","notif","priv","online","voice","loc","flt","blocked"];
+ const settings={};for(const k of allowed)if(current[k]!==undefined)settings[k]=current[k];
+ appSettingsBusy=true;
+ try{const d=await api("/api/chatink/settings",{method:"PUT",body:JSON.stringify(settings)});appSettings=d.settings||settings}
+ catch(error){console.warn("Chat Ink settings sync",error);appNotify("Réglages non synchronisés : "+error.message)}
+ finally{appSettingsBusy=false}
+}
+async function appLoadSettings(){
+ if(!token()||appSettings)return;
+ try{
+  const d=await api("/api/chatink/settings");appSettings=d.settings||{};
+  const local=JSON.parse(localStorage.getItem("chatink-settings")||"{}");
+  const merged={...local,...appSettings};
+  const encoded=JSON.stringify(merged);
+  if(encoded!==JSON.stringify(local)){
+   localStorage.setItem("chatink-settings",encoded);
+   localStorage.setItem("chatink-theme",merged.theme||"dark");
+   const hash=btoa(unescape(encodeURIComponent(encoded))).slice(0,100);
+   if(sessionStorage.getItem("chatink-settings-hydrated")!==hash){sessionStorage.setItem("chatink-settings-hydrated",hash);location.reload();return}
+  }
+  if(merged.theme){document.documentElement.dataset.theme=merged.theme;document.documentElement.dataset.eff=merged.theme==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):merged.theme}
+  if(merged.notif)document.documentElement.dataset.notif=merged.notif;
+ }catch(error){console.warn("Chat Ink settings",error)}
+}
+const appStorageSet=Storage.prototype.setItem;
+Storage.prototype.setItem=function(key,value){appStorageSet.call(this,key,value);if(key==="chatink-settings"&&!appSettingsBusy&&token())setTimeout(()=>appSyncSettingsToServer().catch(()=>{}),0)};
 function mount(){ensureGoogleButton();mountTabs();if(document.querySelector(".ci-profile-page"))augmentProfile().catch(()=>{});if(document.querySelector(".top.home-head"))homeFeed().catch(()=>{});mountCallButtons();if(token())initAuth()}
 const observer=new MutationObserver(mount);const root=$("v");if(root)observer.observe(root,{childList:true,subtree:true});observer.observe(document.body,{childList:true});mount();
 document.addEventListener("click",async event=>{
