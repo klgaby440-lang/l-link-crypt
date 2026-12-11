@@ -23,7 +23,7 @@ async function ensureFirebaseAuth(){
    }
   }
   const existing=appSdk.getApps().find(app=>app.options.projectId===config.projectId);
-  const app=existing||appSdk.initializeApp(config,"llink-ee40e-chatink");
+  const app=existing||(appSdk.getApps().length===0?appSdk.initializeApp(config):appSdk.initializeApp(config,"llink-ee40e-chatink"));
   firebaseAuth=hostAuth||authSdk.getAuth(app);
   firebaseProvider=new authSdk.GoogleAuthProvider();
   if(!hostAuth)await authSdk.setPersistence(firebaseAuth,authSdk.browserLocalPersistence);
