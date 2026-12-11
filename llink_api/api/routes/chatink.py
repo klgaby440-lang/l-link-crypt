@@ -96,6 +96,12 @@ def _uid(user: dict) -> str:
     return uid
 
 
+def _profile_privacy(db: Any, owner_uid: str) -> str:
+    settings = db.collection("chatink_settings").document(owner_uid).get().to_dict() or {}
+    value = str(settings.get("priv") or "all")
+    return value if value in {"all", "fol", "me"} else "all"
+
+
 def _profile_is_visible(db: Any, owner_uid: str, viewer_uid: str) -> bool:
     if not owner_uid or owner_uid == viewer_uid:
         return True
@@ -111,12 +117,9 @@ def _profile_is_visible(db: Any, owner_uid: str, viewer_uid: str) -> bool:
     viewer_blocked = {str(x).strip().lower() for x in viewer_settings.get("blocked") or []}
     if (viewer_username and viewer_username in owner_blocked) or (owner_username and owner_username in viewer_blocked):
         return False
-    privacy = str(owner_settings.get("priv") or "all")
-    if privacy == "all":
-        return True
-    if privacy == "fol":
-        return owner_ref.collection("followers").document(viewer_uid).get().exists
-    return False
+    # Followers-only profiles stay discoverable so members can follow them.
+    # Their posts and DMs remain protected until the follow relationship exists.
+    return str(owner_settings.get("priv") or "all") != "me"
 
 
 def _safe_filename(value: str) -> str:
@@ -612,8 +615,11 @@ async def create_chatink_conversation(
     target_uid = str((target_id_doc.to_dict() or {}).get("uid") or "")
     if not target_uid or target_uid == user["uid"]:
         raise HTTPException(status_code=422, detail="Choisissez un autre utilisateur.")
-    if not _profile_is_visible(db, target_uid, str(user["uid"])):
+    viewer_uid = str(user["uid"])
+    if not _profile_is_visible(db, target_uid, viewer_uid):
         raise HTTPException(status_code=403, detail="Ce membre n’accepte pas les messages de ce compte.")
+    if _profile_privacy(db, target_uid) == "fol" and not db.collection("chatink_profiles").document(target_uid).collection("followers").document(viewer_uid).get().exists:
+        raise HTTPException(status_code=403, detail="Abonne-toi à ce membre avant de lui envoyer un message.")
     participants = sorted([str(user["uid"]), target_uid])
     conv_id = hashlib.sha256("|".join(participants).encode()).hexdigest()
     ref = db.collection("chatink_conversations").document(conv_id)
