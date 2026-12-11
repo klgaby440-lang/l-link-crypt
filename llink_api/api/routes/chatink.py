@@ -95,6 +95,18 @@ def _uid(user: dict) -> str:
     return uid
 
 
+def _profile_is_visible(db: Any, owner_uid: str, viewer_uid: str) -> bool:
+    if not owner_uid or owner_uid == viewer_uid:
+        return True
+    settings = db.collection("chatink_settings").document(owner_uid).get()
+    privacy = str((settings.to_dict() or {}).get("priv") or "all")
+    if privacy == "all":
+        return True
+    if privacy == "fol":
+        return db.collection("chatink_profiles").document(owner_uid).collection("followers").document(viewer_uid).get().exists
+    return False
+
+
 def _safe_filename(value: str) -> str:
     value = value.replace("\\", "/").split("/")[-1].strip()
     value = re.sub(r"[^A-Za-z0-9._() -]", "_", value)
@@ -517,9 +529,11 @@ async def get_public_chatink_profile(
     if not profile_doc.exists:
         raise HTTPException(status_code=404, detail="Profil introuvable.")
     profile = profile_doc.to_dict() or {}
+    viewer_uid = _uid(user)
+    if not _profile_is_visible(db, uid, viewer_uid):
+        raise HTTPException(status_code=403, detail="Ce profil est privé. Abonne-toi pour y accéder.")
     public = _public_profile(profile)
     target_ref = db.collection("chatink_profiles").document(uid)
-    viewer_uid = _uid(user)
     public.update({
         "followers_count": sum(1 for _ in target_ref.collection("followers").limit(500).stream()),
         "following_count": sum(1 for _ in target_ref.collection("following").limit(500).stream()),
@@ -548,14 +562,14 @@ async def search_chatink_users(
     ).where("username", "<=", query + "\uf8ff").limit(20).stream()
     for row in username_rows:
         item = row.to_dict() or {}
-        if item.get("uid") != user["uid"]:
+        if item.get("uid") != user["uid"] and _profile_is_visible(db, str(item.get("uid") or row.id), str(user["uid"])):
             matches[str(item.get("uid") or row.id)] = item
     name_rows = db.collection("chatink_profiles").where(
         "display_name_lower", ">=", query
     ).where("display_name_lower", "<=", query + "\uf8ff").limit(20).stream()
     for row in name_rows:
         item = row.to_dict() or {}
-        if item.get("uid") != user["uid"]:
+        if item.get("uid") != user["uid"] and _profile_is_visible(db, str(item.get("uid") or row.id), str(user["uid"])):
             matches[str(item.get("uid") or row.id)] = item
     results = [_public_profile(item) for item in matches.values()][:20]
     return {"users": results}
