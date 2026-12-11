@@ -64,7 +64,7 @@ def _decode_firebase_token(token: str) -> dict:
 
 
 def _decode_manageink_sso_token(token: str, request: Request) -> dict:
-    """Vérifie les tickets de confiance ManageInk pour Llink et ChatInk."""
+    """Vérifie un ticket serveur ManageInk pour l'API Llink et la messagerie ChatInk."""
     secret = get_settings().manageink_llink_sso_secret
     if len(secret) < 32:
         raise HTTPException(status_code=503, detail="La confiance ManageInk-Llink n'est pas configurée.")
@@ -88,12 +88,13 @@ def _decode_manageink_sso_token(token: str, request: Request) -> dict:
     if claims.get("scope") == "llink:chat":
         expected_uid = "manageink_" + crypt_id.lower()
         if (
-            request.url.path != "/api/chat"
-            or claims.get("uid") != expected_uid
+            claims.get("uid") != expected_uid
             or not str(claims.get("store_id") or "").strip()
             or claims.get("role") not in {"owner", "admin", "manager_stock", "cashier"}
         ):
             raise HTTPException(status_code=401, detail="Les autorisations du ticket ManageInk sont invalides.")
+        if request.url.path != "/api/chat":
+            raise HTTPException(status_code=403, detail="Ce ticket ManageInk est limité à l'API de chat.")
         return {
             "uid": expected_uid, "crypt_id": crypt_id,
             "store_id": str(claims["store_id"]), "role": str(claims["role"]),
@@ -102,7 +103,9 @@ def _decode_manageink_sso_token(token: str, request: Request) -> dict:
 
     if claims.get("scope") == "chatink":
         expected_uid = "chatink_" + crypt_id.lower()
-        if not request.url.path.startswith("/api/chatink/") or claims.get("uid") != expected_uid:
+        if claims.get("uid") != expected_uid:
+            raise HTTPException(status_code=401, detail="L'identité du ticket CRYPT est invalide.")
+        if not request.url.path.startswith("/api/chatink/"):
             raise HTTPException(status_code=403, detail="Ce ticket CRYPT est limité à la messagerie ChatInk.")
         return {
             "uid": expected_uid, "crypt_id": crypt_id,
@@ -111,7 +114,7 @@ def _decode_manageink_sso_token(token: str, request: Request) -> dict:
             "auth_source": "crypt",
         }
 
-    raise HTTPException(status_code=403, detail="Portée du ticket ManageInk non autorisée.")
+    raise HTTPException(status_code=401, detail="La portée du ticket ManageInk est invalide.")
 
 
 def _decode_chatink_local_token(token: str, request: Request) -> dict:
