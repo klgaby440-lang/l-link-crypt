@@ -796,7 +796,7 @@ const appProfileAvatarUpload=async file=>{
  if(!response.ok)throw new Error("Envoi de la photo impossible ("+response.status+"). Vérifie Firebase Storage.");
  return session.storage_path;
 };
-function appUpdateProfile(){
+async function appUpdateProfile(){
  const name=$("profName")?.value.trim()||me?.display_name||"Utilisateur";
  const bio=$("profBio")?.value.trim()||"";
  if(!me)throw new Error("Connecte-toi avec Google.");
