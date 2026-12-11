@@ -325,7 +325,7 @@ async function sendAppAiMessage(text){
   const reader=response.body.getReader(),decoder=new TextDecoder();let full="";
   if(appAiMode==="work"){
    let buffer="",finalEvent=null;const progress=[];
-   const renderWork=()=>{pending.textContent=progress.slice(-8).join("\\n")+(full?"\\n\\n"+full:"")||"L-Link Work prépare son plan…";$("am").scrollTop=$("am").scrollHeight};
+   const renderWork=()=>{pending.textContent=progress.slice(-8).join("\n")+(full?"\n\n"+full:"")||"L-Link Work prépare son plan…";$("am").scrollTop=$("am").scrollHeight};
    const handleWorkEvent=event=>{
     if(!event||typeof event!=="object")return;
     if(event.type==="plan"){
@@ -364,7 +364,7 @@ async function sendAppAiMessage(text){
    while(true){const {value,done}=await reader.read();if(done)break;full+=decoder.decode(value,{stream:true});pending.textContent=full||"…";$("am").scrollTop=$("am").scrollHeight}
    full+=decoder.decode();pending.textContent=full.trim()||"L-Link n’a renvoyé aucun texte.";
   }
-  appAiHistory.push({role:"user",text:message},{role:"assistant",text:pending.textContent});
+  appAiHistory.push({role:"user",text:message},{role:"assistant",text:appAiMode==="work"?full:pending.textContent});
   appAiHistory=appAiHistory.slice(-48);localStorage.setItem(appHistoryKey(),JSON.stringify(appAiHistory));
   loadAppCredits().catch(()=>{});
  }catch(error){pending.textContent="Erreur : "+error.message;appNotify(error.message)}
@@ -919,7 +919,7 @@ document.addEventListener("click",async event=>{
   if(b.hasAttribute("data-studio-trim-save")){event.preventDefault();event.stopImmediatePropagation();studioTrimSave();return}
   if(b.hasAttribute("data-studio-text-apply")){event.preventDefault();event.stopImmediatePropagation();studioText=$("hiStudioTextEdit")?.value.trim()||"";studioRender();return}
   if(b.dataset.stab){event.preventDefault();event.stopImmediatePropagation();studioSwitchTab(b.dataset.stab);return}
-  if(b.dataset.itab){event.preventDefault();event.stopImmediatePropagation();const root=document.querySelector(".studio-app");root?.querySelectorAll("[data-itab]").forEach(x=>x.classList.toggle("on",x===b));if(b.dataset.itab==="edit")studioSwitchTab("media");else if(b.dataset.itab==="effects")window.chatInkStudioHandleAction("filter",b,event);else appNotify("Les transitions avancées nécessitent plusieurs clips vidéo. Ajoute d’abord plusieurs médias dans la timeline.");return}
+  if(b.dataset.itab){event.preventDefault();event.stopImmediatePropagation();const root=document.querySelector(".studio-app");root?.querySelectorAll("[data-itab]").forEach(x=>x.classList.toggle("on",x===b));if(b.dataset.itab==="edit")studioSwitchTab("media");else if(b.dataset.itab==="effects")await window.chatInkStudioHandleAction("filter",b,event);else appNotify("Les transitions avancées nécessitent plusieurs clips vidéo. Ajoute d’abord plusieurs médias dans la timeline.");return}
   if(b.dataset.studioAsset){event.preventDefault();event.stopImmediatePropagation();const input=$("studioFileInput");if(input){input.accept=b.dataset.studioAsset==="video"?"video/*":b.dataset.studioAsset==="audio"?"audio/*":"image/*";input.click()}return}
 
   if(b.hasAttribute("data-hi-place-use-location")){event.preventDefault();event.stopImmediatePropagation();await appUseCurrentLocation();return}
