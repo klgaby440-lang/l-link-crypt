@@ -124,6 +124,29 @@ def test_chatink_hybrid_asset_is_served_with_social_features():
         "/api/chatink/communities",
         "/api/chatink/calls",
         "data-hi-tab",
+        "data-hi-relations",
+        "data-hi-open-community",
+        "openCommunity",
+        "showRelations",
         "ci-hybrid-bubble",
     ):
         assert feature in source
+
+
+def test_chatink_posts_can_be_text_only_or_include_media():
+    from llink_api.api.routes.chatink_social import PostCreate
+
+    assert PostCreate(caption="Une publication sans média").media_paths == []
+    assert PostCreate(caption="Avec photo", media_paths=["chatink-media/u/photo.jpg"]).media_paths
+
+
+def test_chatink_post_visibility_respects_followers(monkeypatch):
+    from llink_api.api.routes import chatink_social
+
+    monkeypatch.setattr(chatink_social, "_is_following", lambda *_: False)
+    assert chatink_social._post_visible_to(None, {"author_uid": "a", "visibility": "public"}, "b")
+    assert not chatink_social._post_visible_to(None, {"author_uid": "a", "visibility": "followers"}, "b")
+    assert not chatink_social._post_visible_to(None, {"author_uid": "a", "visibility": "private"}, "b")
+
+    monkeypatch.setattr(chatink_social, "_is_following", lambda *_: True)
+    assert chatink_social._post_visible_to(None, {"author_uid": "a", "visibility": "followers"}, "b")
