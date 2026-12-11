@@ -1,5 +1,5 @@
-const CACHE_NAME = "chatink-shell-v1";
-const SHELL = ["./", "./manifest.webmanifest", "./icons/chatink.svg"];
+const CACHE_NAME = "chatink-shell-v2";
+const SHELL = ["./", "./manifest.webmanifest", "./icons/chatink.svg", "./hybrid.js"];
 
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
