@@ -58,6 +58,7 @@ class ProfileUpdate(BaseModel):
     location: str = Field(default="", max_length=100)
     website: str = Field(default="", max_length=180)
     avatar_path: str | None = Field(default=None, max_length=512)
+    languages: list[str] = Field(default_factory=list, max_length=12)
 
 
 class ProfileAvatarUploadSession(BaseModel):
@@ -98,12 +99,23 @@ def _uid(user: dict) -> str:
 def _profile_is_visible(db: Any, owner_uid: str, viewer_uid: str) -> bool:
     if not owner_uid or owner_uid == viewer_uid:
         return True
-    settings = db.collection("chatink_settings").document(owner_uid).get()
-    privacy = str((settings.to_dict() or {}).get("priv") or "all")
+    owner_ref = db.collection("chatink_profiles").document(owner_uid)
+    viewer_ref = db.collection("chatink_profiles").document(viewer_uid)
+    owner_profile = owner_ref.get().to_dict() or {}
+    viewer_profile = viewer_ref.get().to_dict() or {}
+    owner_settings = db.collection("chatink_settings").document(owner_uid).get().to_dict() or {}
+    viewer_settings = db.collection("chatink_settings").document(viewer_uid).get().to_dict() or {}
+    owner_username = str(owner_profile.get("username") or "").lower()
+    viewer_username = str(viewer_profile.get("username") or "").lower()
+    owner_blocked = {str(x).strip().lower() for x in owner_settings.get("blocked") or []}
+    viewer_blocked = {str(x).strip().lower() for x in viewer_settings.get("blocked") or []}
+    if (viewer_username and viewer_username in owner_blocked) or (owner_username and owner_username in viewer_blocked):
+        return False
+    privacy = str(owner_settings.get("priv") or "all")
     if privacy == "all":
         return True
     if privacy == "fol":
-        return db.collection("chatink_profiles").document(owner_uid).collection("followers").document(viewer_uid).get().exists
+        return owner_ref.collection("followers").document(viewer_uid).get().exists
     return False
 
 
@@ -402,6 +414,13 @@ async def get_chatink_profile(
     db = _require_db(db)
     await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_profile")
     profile = _ensure_profile(db, user)
+    uid = _uid(user)
+    profile_ref = db.collection("chatink_profiles").document(uid)
+    profile.update({
+        "followers_count": sum(1 for _ in profile_ref.collection("followers").limit(500).stream()),
+        "following_count": sum(1 for _ in profile_ref.collection("following").limit(500).stream()),
+        "posts_count": sum(1 for _ in db.collection("chatink_posts").where("author_uid", "==", uid).limit(500).stream()),
+    })
     return {"profile": {**profile, "avatar_url": _profile_avatar_url(profile)}}
 
 
@@ -495,6 +514,7 @@ async def update_chatink_profile(
         "location": payload.location.strip(),
         "website": website,
         "avatar_path": avatar_path,
+        "languages": [str(x).strip()[:40] for x in payload.languages if str(x).strip()][:12],
         "email": str(user.get("email") or current.get("email") or "")[:320],
         "crypt_id": str(user.get("crypt_id") or current.get("crypt_id") or ""),
         "auth_source": str(user.get("auth_source") or current.get("auth_source") or "firebase"),
@@ -592,6 +612,8 @@ async def create_chatink_conversation(
     target_uid = str((target_id_doc.to_dict() or {}).get("uid") or "")
     if not target_uid or target_uid == user["uid"]:
         raise HTTPException(status_code=422, detail="Choisissez un autre utilisateur.")
+    if not _profile_is_visible(db, target_uid, str(user["uid"])):
+        raise HTTPException(status_code=403, detail="Ce membre n’accepte pas les messages de ce compte.")
     participants = sorted([str(user["uid"]), target_uid])
     conv_id = hashlib.sha256("|".join(participants).encode()).hexdigest()
     ref = db.collection("chatink_conversations").document(conv_id)
