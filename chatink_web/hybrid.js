@@ -133,10 +133,14 @@ let appSettings=null,appSettingsBusy=false,appSelectedPlace=null,appPlaces=[],ap
 const appCategory=["all","learning","laugh","inspiration","relax"];
 function appNotify(message){const toast=$("toast");if(toast){toast.textContent=message;toast.classList.add("s");setTimeout(()=>toast.classList.remove("s"),2400)}else status(message)}
 function appNeedLogin(){return '<div class="ci-hybrid-card"><b>Connexion CRYPT requise</b><p class="ci-hybrid-muted">Connecte-toi avec ton adresse e-mail ou ton identifiant INK dans la rubrique Messages pour utiliser cette fonction.</p></div>'}
+function appCurrentSettings(){
+ let local={};try{local=JSON.parse(localStorage.getItem("chatink-settings")||"{}")}catch(_){}
+ return {...(appSettings||{}),...local};
+}
 function appPostHtml(post){
  const author=post.author||{},username=author.username||"",name=author.display_name||username||"Membre";
  const isSensitive=post.content_rating==="sensitive";
- const contentPrefs=appSettings||(()=>{try{return JSON.parse(localStorage.getItem("chatink-settings")||"{}")}catch(_){return {}}})();
+ const contentPrefs=appCurrentSettings();
  if(isSensitive&&contentPrefs.flt==="strict")return '<div class="ci-hybrid-card ci-hybrid-muted">Publication masquée par le filtre strict. Modifie le filtre dans Paramètres pour l’afficher.</div>';
  let html='<article class="ci-hybrid-card ci-app-post" data-app-post="'+esc(post.id)+'"><div class="ci-hybrid-post-head">'+avatar(author.avatar_url,name)+'<div style="min-width:0;flex:1"><button class="ci-app-author" data-app-profile="'+esc(username)+'">'+esc(name)+'</button><div class="ci-hybrid-muted">@'+esc(username)+'</div></div><span class="ci-hybrid-muted">'+new Date(post.created_at||Date.now()).toLocaleDateString()+'</span></div>';
  if(isSensitive&&contentPrefs.flt==="std")html+='<p class="ci-hybrid-muted">⚠ Contenu signalé comme sensible</p>';
@@ -350,7 +354,7 @@ async function appSavePlaceResult(index){
  appNotify("Lieu enregistré : "+d.place.name);await loadSavedPlacesUi();await appOpenPlace(d.place.id);await appRefreshMapMarkers();
 }
 async function appUseCurrentLocation(){
- const locationSetting=appSettings||(()=>{try{return JSON.parse(localStorage.getItem("chatink-settings")||"{}")}catch(_){return {}}})();
+ const locationSetting=appCurrentSettings();
  if(locationSetting.loc==="none")throw new Error("La localisation est désactivée dans tes paramètres.");
  if(!navigator.geolocation)throw new Error("La géolocalisation n’est pas disponible sur cet appareil.");
  const host=$("hiPlaceResults");if(host)host.innerHTML='<div class="ci-empty">Demande d’autorisation de localisation…</div>';
@@ -437,7 +441,7 @@ async function appMapSearch(){
  }finally{if(button)button.disabled=false}
 }
 async function appMapCurrentLocation(){
- const locationSetting=appSettings||(()=>{try{return JSON.parse(localStorage.getItem("chatink-settings")||"{}")}catch(_){return {}}})();
+ const locationSetting=appCurrentSettings();
  if(locationSetting.loc==="none")throw new Error("La localisation est désactivée dans tes paramètres.");
  if(!navigator.geolocation)throw new Error("La géolocalisation n’est pas disponible.");
  const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:30000}));
@@ -584,7 +588,7 @@ function studioSwitchTab(tab){
  }else studioRender();
 }
 async function studioTranscribeSelected(translate=false){
- const voicePrefs=appSettings||(()=>{try{return JSON.parse(localStorage.getItem("chatink-settings")||"{}")}catch(_){return {}}})();
+ const voicePrefs=appCurrentSettings();
  if(voicePrefs.voice!=="ok")throw new Error("Autorise le traitement de la voix dans Paramètres › Gestion de la voix avant de transcrire un audio.");
  const clip=studioSelectedClip();if(!clip)throw new Error("Sélectionne un média audio.");
  if(clip.kind!=="audio")throw new Error("Sélectionne un fichier audio.");
