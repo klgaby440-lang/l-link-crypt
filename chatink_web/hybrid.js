@@ -345,6 +345,8 @@ async function appSavePlaceResult(index){
  appNotify("Lieu enregistré : "+d.place.name);await loadSavedPlacesUi();await appOpenPlace(d.place.id);await appRefreshMapMarkers();
 }
 async function appUseCurrentLocation(){
+ const locationSetting=appSettings||(()=>{try{return JSON.parse(localStorage.getItem("chatink-settings")||"{}")}catch(_){return {}}})();
+ if(locationSetting.loc==="none")throw new Error("La localisation est désactivée dans tes paramètres.");
  if(!navigator.geolocation)throw new Error("La géolocalisation n’est pas disponible sur cet appareil.");
  const host=$("hiPlaceResults");if(host)host.innerHTML='<div class="ci-empty">Demande d’autorisation de localisation…</div>';
  const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:60000}));
@@ -430,6 +432,8 @@ async function appMapSearch(){
  }finally{if(button)button.disabled=false}
 }
 async function appMapCurrentLocation(){
+ const locationSetting=appSettings||(()=>{try{return JSON.parse(localStorage.getItem("chatink-settings")||"{}")}catch(_){return {}}})();
+ if(locationSetting.loc==="none")throw new Error("La localisation est désactivée dans tes paramètres.");
  if(!navigator.geolocation)throw new Error("La géolocalisation n’est pas disponible.");
  const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:30000}));
  const center=[position.coords.longitude,position.coords.latitude];if(window.chatInkMap)window.chatInkMap.flyTo({center,zoom:14,duration:900});
@@ -809,31 +813,10 @@ async function appOpenPublicProfile(username){
  host.innerHTML='<div class="edh"><button class="ic" data-app-profile-close>✕</button><b>Profil de '+esc(p.display_name||p.username)+'</b><span></span></div><div class="ci-hybrid-card"><div class="ci-hybrid-row">'+avatarHtml+'<div><h2 style="margin:0">'+esc(p.display_name||p.username)+'</h2><div class="ci-hybrid-muted">@'+esc(p.username)+'</div></div></div><p>'+esc(p.bio||"")+'</p><p class="ci-hybrid-muted">'+esc(p.about||"")+'</p><p class="ci-hybrid-muted">'+esc(p.location||"")+'</p><p class="ci-hybrid-muted">'+(p.website?'<a href="'+esc(p.website)+'" target="_blank" rel="noopener">'+esc(p.website)+'</a>':"")+'</p><div class="ci-hybrid-stats"><span><b>'+Number(p.posts_count||0)+'</b> publications</span><span><b>'+Number(p.followers_count||0)+'</b> abonnés</span><span><b>'+Number(p.following_count||0)+'</b> abonnements</span></div><div class="ci-hybrid-actions">'+(p.is_self?"":'<button class="ci-hybrid-btn primary" data-hi-follow="'+esc(p.username)+'" data-following="'+(p.is_following?"yes":"no")+'">'+(p.is_following?"Ne plus suivre":"Suivre")+'</button><button class="ci-hybrid-btn" data-hi-add-contact="'+esc(p.username)+'">Ajouter aux contacts</button><button class="ci-hybrid-btn" data-hi-dm="'+esc(p.username)+'">Message</button>')+'</div></div><div class="ci-hybrid-grid">'+posts.map(appPostHtml).join("")+'</div>';
  $("sheet")?.classList.add("on");
 }
-async function appMountProfile(){
- if(($("pageTitle")?.textContent||"").trim()!=="Profil")return;
- const root=$("v");if(!root)return;
- if(!token()){const wrap=root.querySelector(".wrap");if(wrap&&!wrap.querySelector(".ci-profile-login")){const card=document.createElement("div");card.className="ci-profile-login";card.innerHTML=appNeedLogin();wrap.prepend(card)}return}
- if(root.dataset.appProfile==="yes")return;root.dataset.appProfile="yes";
- try{
-  const d=await api("/api/chatink/profile");me=d.profile||me;
-  const name=$("profName"),bio=$("profBio");if(name)name.value=me.display_name||"";if(bio)bio.value=me.bio||"";
-  const cover=root.querySelector(".profile-cover"),avatarBox=cover?.querySelector(".pav");
-  if(avatarBox&&me.avatar_url){avatarBox.style.backgroundImage='url("'+String(me.avatar_url).replace(/["\\]/g,"")+'")';avatarBox.style.backgroundSize="cover";avatarBox.style.backgroundPosition="center"}
-  if(cover&&!root.querySelector("#hiProfilePhoto")){const photo=document.createElement("div");photo.className="ci-hybrid-card";photo.innerHTML='<label class="ci-fields"><span>Photo de profil (JPG, PNG ou WebP · 5 Mo max.)</span><input id="hiProfilePhoto" type="file" accept="image/jpeg,image/png,image/webp"></label>';cover.insertAdjacentElement("afterend",photo);photo.querySelector("input").addEventListener("change",async event=>{const file=event.target.files?.[0];if(!file)return;try{const path=await appProfileAvatarUpload(file);await api("/api/chatink/profile",{method:"PUT",body:JSON.stringify({username:me.username,display_name:$("profName")?.value||me.display_name,bio:$("profBio")?.value||me.bio||"",about:$("profAbout")?.value||me.about||"",location:$("profLocation")?.value||me.location||"",website:$("profWebsite")?.value||me.website||"",languages:me.languages||[],avatar_path:path})});const data=await api("/api/chatink/profile");me=data.profile;const avatarBox=document.querySelector(".profile-cover .pav");if(avatarBox&&me.avatar_url){avatarBox.style.backgroundImage='url("'+String(me.avatar_url).replace(/["\\]/g,"")+'")';avatarBox.style.backgroundSize="cover";avatarBox.style.backgroundPosition="center"}appNotify("Photo de profil mise à jour.")}catch(error){appNotify(error.message)}})}
-  if(!root.querySelector("#hiProfileExtra")){const panel=document.createElement("div");panel.id="hiProfileExtra";panel.className="ci-hybrid-card";panel.innerHTML='<label class="ci-fields">Nom d’utilisateur<input id="profUsername" maxlength="30" value="'+esc(me.username||"")+'" placeholder="mon_nom"></label><label class="ci-fields">Présentation détaillée<textarea id="profAbout" maxlength="500" rows="3" placeholder="Parle de tes centres d’intérêt…"></textarea></label><label class="ci-fields">Ville ou région<input id="profLocation" maxlength="100" placeholder="Ex. Bukavu"></label><label class="ci-fields">Site web<input id="profWebsite" maxlength="180" type="url" placeholder="https://…"></label>';const info=root.querySelector("#profBio");info?.parentElement?.insertAdjacentElement("afterend",panel);$("profUsername").value=me.username||"";$("profAbout").value=me.about||"";$("profLocation").value=me.location||"";$("profWebsite").value=me.website||""}
-  root.querySelectorAll("[data-lang]").forEach(button=>button.classList.toggle("on",(me.languages||[]).includes(button.dataset.lang)));
-  const stats=root.querySelectorAll(".profile-cover .stat b");
-  if(stats[0])stats[0].textContent=String(me.followers_count||0);
-  if(stats[1])stats[1].textContent=String(me.following_count||0);
-  if(stats[2])stats[2].textContent=String(me.posts_count||0);
-  const grid=root.querySelector(".profile-grid");
-  if(grid){const posts=await api("/api/chatink/users/"+encodeURIComponent(me.username)+"/posts");grid.innerHTML=(posts.posts||[]).map(p=>p.media?.[0]?.url?'<button data-app-profile-post="'+esc(p.id)+'"><img src="'+esc(p.media[0].url)+'" alt="" loading="lazy"></button>':'<button data-app-profile-post="'+esc(p.id)+'"><span>'+esc((p.caption||"").slice(0,70))+'</span></button>').join("")||'<div class="ci-empty">Aucune publication.</div>'}
- }catch(error){root.dataset.appProfile="no";appNotify(error.message)}
-}
 async function appSyncSettingsToServer(){
  if(!token()||appSettingsBusy)return;
  let current={};try{current=JSON.parse(localStorage.getItem("chatink-settings")||"{}")}catch(_){}
- const allowed=["lang","country","theme","notif","priv","online","voice","loc","flt","blocked"];
+ const allowed=["lang","country","theme","notif","priv","online","voice","loc","flt","blocked","alert"];
  const settings={};for(const k of allowed)if(current[k]!==undefined)settings[k]=current[k];
  appSettingsBusy=true;
  try{const d=await api("/api/chatink/settings",{method:"PUT",body:JSON.stringify(settings)});appSettings=d.settings||settings}
