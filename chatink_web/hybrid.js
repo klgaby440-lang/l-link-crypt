@@ -371,9 +371,10 @@ function appPlacePayload(item){
  return {name,address:item.display_name||"",category,city:a.city||a.town||a.village||a.municipality||"",country:a.country||"",latitude:Number(item.lat),longitude:Number(item.lon),external_id:String(item.osm_type||"")+":"+String(item.osm_id||item.place_id||""),description:""};
 }
 async function appSavePlaceResult(index){
+ if(!token())throw new Error("Connecte-toi avec Google pour enregistrer ce lieu.");
  const item=window.__chatInkPlaceResults?.[Number(index)];if(!item)throw new Error("Ce résultat n’est plus disponible. Relance la recherche.");
  const placeData=appPlacePayload(item),d=await api("/api/chatink/places",{method:"POST",body:JSON.stringify(placeData)});
- appNotify("Lieu enregistré : "+d.place.name);await loadSavedPlacesUi();await appOpenPlace(d.place.id);
+ appNotify("Lieu enregistré : "+d.place.name);await loadSavedPlacesUi();await appOpenPlace(d.place.id);await appRefreshMapMarkers();
 }
 async function appUseCurrentLocation(){
  if(!navigator.geolocation)throw new Error("La géolocalisation n’est pas disponible sur cet appareil.");
@@ -397,7 +398,12 @@ async function loadSavedPlacesUi(){
  }catch(error){host.textContent=error.message}
 }
 async function appOpenPlace(id){
- const host=$("hiPlaceDetails");if(!host)return;
+ let host=$("hiPlaceDetails");
+ if(!host&&($("pageTitle")?.textContent||"").trim()==="Cartes"){
+  const mapWrap=$("v")?.querySelector(".world-wrap");
+  if(mapWrap){host=$("hiMapPlaceDetails");if(!host){host=document.createElement("div");host.id="hiMapPlaceDetails";host.className="map-panel";mapWrap.querySelector(".map-bottom")?.appendChild(host)}}
+ }
+ if(!host)return;
  const place=appPlaces.find(p=>p.id===id)|| (await appLoadPlaces()).find(p=>p.id===id);
  if(!place)throw new Error("Lieu introuvable.");appSelectedPlace=place;
  host.innerHTML='<div class="ci-hybrid-card"><div class="ci-hybrid-row"><button class="ci-hybrid-btn" data-hi-place-back>← Retour</button><div style="flex:1"><h3 style="margin:0">'+esc(place.name)+'</h3><div class="ci-hybrid-muted">'+esc(place.address||[place.city,place.country].filter(Boolean).join(", "))+'</div></div><button class="ci-hybrid-btn primary" data-hi-place-memory>Ajouter un souvenir</button></div><p class="ci-hybrid-muted">'+Number(place.memories_count||0)+' souvenirs · '+esc(place.category||"Lieu")+'</p><div class="ci-hybrid-grid" id="hiPlaceMemories"><div class="ci-empty">Chargement des souvenirs…</div></div></div>';
@@ -754,8 +760,10 @@ async function appOpenPublicProfile(username){
  $("sheet")?.classList.add("on");
 }
 async function appMountProfile(){
- if(($("pageTitle")?.textContent||"").trim()!=="Profil"||!token())return;
- const root=$("v");if(!root||root.dataset.appProfile==="yes")return;root.dataset.appProfile="yes";
+ if(($("pageTitle")?.textContent||"").trim()!=="Profil")return;
+ const root=$("v");if(!root)return;
+ if(!token()){const wrap=root.querySelector(".wrap");if(wrap&&!wrap.querySelector(".ci-profile-login")){const card=document.createElement("div");card.className="ci-profile-login";card.innerHTML=appNeedLogin();wrap.prepend(card)}return}
+ if(root.dataset.appProfile==="yes")return;root.dataset.appProfile="yes";
  try{
   const d=await api("/api/chatink/profile");me=d.profile||me;
   const name=$("profName"),bio=$("profBio");if(name)name.value=me.display_name||"";if(bio)bio.value=me.bio||"";
@@ -844,8 +852,8 @@ document.addEventListener("click",async event=>{
   if(b.dataset.appProfile||b.dataset.ciUser){event.preventDefault();event.stopImmediatePropagation();await appOpenPublicProfile(b.dataset.appProfile||b.dataset.ciUser);return}
   if(b.hasAttribute("data-app-profile-close")){event.preventDefault();event.stopImmediatePropagation();$("sheet")?.classList.remove("on");return}
   if(b.dataset.hiPlaceOpen){event.preventDefault();event.stopImmediatePropagation();await appOpenPlace(b.dataset.hiPlaceOpen);return}
-  if(b.dataset.hiPlaceResult){event.preventDefault();event.stopImmediatePropagation();await appSavePlaceResult(b.dataset.hiPlaceResult);return}
-  if(b.dataset.hiMapResult){event.preventDefault();event.stopImmediatePropagation();const item=window.__chatInkMapResults?.[Number(b.dataset.hiMapResult)];if(!item)throw new Error("Résultat cartographique expiré.");window.__chatInkPlaceResults=[item];await appSavePlaceResult(0);return}
+  if(b.dataset.hiPlaceResult){event.preventDefault();event.stopImmediatePropagation();if(!token())throw new Error("Connecte-toi avec Google pour enregistrer ce lieu.");await appSavePlaceResult(b.dataset.hiPlaceResult);return}
+  if(b.dataset.hiMapResult){event.preventDefault();event.stopImmediatePropagation();const item=window.__chatInkMapResults?.[Number(b.dataset.hiMapResult)];if(!item)throw new Error("Résultat cartographique expiré.");if(!token()){if(window.chatInkMap)window.chatInkMap.flyTo({center:[Number(item.lon),Number(item.lat)],zoom:14,duration:700});appNotify("Connecte-toi avec Google pour enregistrer ce lieu.");return}window.__chatInkPlaceResults=[item];await appSavePlaceResult(0);return}
   if(b.hasAttribute("data-hi-memory-close")){event.preventDefault();event.stopImmediatePropagation();$("sheet")?.classList.remove("on");return}
   if(b.hasAttribute("data-hi-memory-publish")){event.preventDefault();event.stopImmediatePropagation();await appPublishMemory();return}
   if(b.dataset.studioSelect!==undefined){event.preventDefault();event.stopImmediatePropagation();studioSelected=Number(b.dataset.studioSelect);studioRender();return}
