@@ -212,8 +212,9 @@ def _ensure_profile(db: Any, user: dict) -> dict:
         "display_name_lower": display_name.lower(),
         "email": str(user.get("email") or "")[:320],
         "crypt_id": str(user.get("crypt_id") or ""),
-        "auth_source": str(user.get("auth_source") or "firebase"),
-        "bio": "", "created_at": datetime.now(timezone.utc),
+        "auth_source": str(user.get("auth_source") or "crypt"),
+        "bio": "", "about": "", "location": "", "website": "", "languages": [],
+        "created_at": datetime.now(timezone.utc),
         "updated_at": datetime.now(timezone.utc),
     }
     db.collection("chatink_usernames").document(username).create({"uid": uid})
@@ -247,6 +248,7 @@ def _public_profile(profile: dict) -> dict:
         "about": profile.get("about", ""),
         "location": profile.get("location", ""),
         "website": profile.get("website", ""),
+        "languages": profile.get("languages", []),
         "avatar_url": _profile_avatar_url(profile),
     }
 
