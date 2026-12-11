@@ -813,7 +813,7 @@ async function appLoadSettings(){
   if(merged.notif)document.documentElement.dataset.notif=merged.notif;
  }catch(error){console.warn("Chat Ink settings",error)}
 }
-function mount(){ensureGoogleButton();appWatchPublishModal();mountTabs();if(document.querySelector(".ci-profile-page"))augmentProfile().catch(()=>{});if(document.querySelector(".top.home-head"))homeFeed().catch(()=>{});mountCallButtons();appMountStudio();appMountPlaces().catch(()=>{});appMountMap().catch(()=>{});if(token()){initAuth();appLoadSettings().catch(()=>{});appMountFeed().catch(()=>{});appMountLlink();appMountProfile().catch(()=>{})}}
+function mount(){ensureGoogleButton();appWatchPublishModal();mountTabs();if(document.querySelector(".ci-profile-page"))augmentProfile().catch(()=>{});if(document.querySelector(".top.home-head"))homeFeed().catch(()=>{});mountCallButtons();appMountStudio();appMountPlaces().catch(()=>{});appMountMap().catch(()=>{});appMountFeed().catch(()=>{});appMountLlink();appMountProfile().catch(()=>{});if(token()){initAuth();appLoadSettings().catch(()=>{})}}
 const observer=new MutationObserver(mount);const root=$("v");if(root)observer.observe(root,{childList:true,subtree:true});observer.observe(document.body,{childList:true});mount();
 document.addEventListener("click",async event=>{
  const googleButton=event.target.closest("#ciGoogleLogin");
