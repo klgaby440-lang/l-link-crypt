@@ -65,6 +65,19 @@ DEFAULT_POLICIES: dict[tuple[str, bool], QuotaPolicy] = {
     ("planner_write", True): QuotaPolicy(15, 200),
     ("library_read", True): QuotaPolicy(30, 300),
     ("library_write", True): QuotaPolicy(15, 200),
+
+    # Chat Ink — création et connexion de comptes non authentifiés.
+    ("chatink_register", False): QuotaPolicy(3, 10),
+    ("chatink_login", False): QuotaPolicy(5, 30),
+
+    # Chat Ink — usage authentifié. Les lectures supportent le polling de la messagerie.
+    ("chatink_profile", True): QuotaPolicy(30, 500),
+    ("chatink_search", True): QuotaPolicy(20, 500),
+    ("chatink_conversation", True): QuotaPolicy(60, 5000),
+    ("chatink_upload", True): QuotaPolicy(8, 120),
+    ("chatink_send", True): QuotaPolicy(30, 1500),
+    ("chatink_receive", True): QuotaPolicy(90, 20000),
+    ("chatink_delivery", True): QuotaPolicy(30, 1500),
 }
 
 _memory_lock = threading.Lock()
