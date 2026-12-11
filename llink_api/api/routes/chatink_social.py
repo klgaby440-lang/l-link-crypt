@@ -927,8 +927,49 @@ async def update_chatink_settings(
         changes["blocked"] = sorted({str(x).strip().lower() for x in changes["blocked"] if str(x).strip()})[:300]
     ref = db.collection("chatink_settings").document(_uid(user))
     ref.set({**changes, "updated_at": _now()}, merge=True)
+    if "online" in changes:
+        profile = _ensure_profile(db, user)
+        online = bool(changes["online"])
+        db.collection("chatink_profiles").document(_uid(user)).set({
+            "show_online": online,
+            "online_until": _now() + timedelta(seconds=90) if online else _now(),
+        }, merge=True)
     current = ref.get().to_dict() or {}
     return {"settings": {**_SETTINGS_DEFAULTS, **current}}
+
+
+@router.post("/presence/ping")
+async def ping_chatink_presence(
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_settings")
+    uid = _uid(user)
+    settings = db.collection("chatink_settings").document(uid).get().to_dict() or {}
+    enabled = bool(settings.get("online", _SETTINGS_DEFAULTS["online"]))
+    now = _now()
+    db.collection("chatink_profiles").document(uid).set({
+        "show_online": enabled,
+        "online_until": now + timedelta(seconds=90) if enabled else now,
+    }, merge=True)
+    return {"online": enabled, "expires_at": (now + timedelta(seconds=90) if enabled else now)}
+
+
+@router.post("/presence/offline")
+async def set_chatink_presence_offline(
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_settings")
+    now = _now()
+    db.collection("chatink_profiles").document(_uid(user)).set({
+        "show_online": False, "online_until": now,
+    }, merge=True)
+    return {"online": False}
 
 
 @router.get("/saved")
@@ -1075,6 +1116,19 @@ async def save_chatink_place_to_profile(
         raise HTTPException(status_code=404, detail="Lieu introuvable.")
     db.collection("chatink_profiles").document(_uid(user)).collection("saved_places").document(place_id).set({"place_id": place_id, "created_at": _now()}, merge=True)
     return {"saved": True}
+
+
+@router.delete("/places/{place_id}/save")
+async def remove_chatink_saved_place(
+    place_id: str,
+    request: Request,
+    user: dict = Depends(require_authenticated_user),
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_places")
+    db.collection("chatink_profiles").document(_uid(user)).collection("saved_places").document(place_id).delete()
+    return {"saved": False}
 
 
 @router.post("/users/{username}/endorsements")
