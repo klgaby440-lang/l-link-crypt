@@ -242,6 +242,7 @@ def _post_view(db: Any, row: Any, viewer_uid: str) -> dict:
         "category": post.get("category", "all"),
         "created_at": post.get("created_at"),
         "author": {
+            "uid": str(post.get("author_uid") or ""),
             "username": profile.get("username", ""),
             "display_name": profile.get("display_name", ""),
             "avatar_url": _avatar_url(profile),
@@ -249,6 +250,7 @@ def _post_view(db: Any, row: Any, viewer_uid: str) -> dict:
         "likes_count": _count_subcollection(db.collection("chatink_posts").document(row.id), "likes"),
         "comments_count": _count_subcollection(db.collection("chatink_posts").document(row.id), "comments"),
         "liked_by_me": likes_ref.document(viewer_uid).get().exists,
+        "saved_by_me": db.collection("chatink_profiles").document(viewer_uid).collection("saved_posts").document(row.id).get().exists,
     }
 
 
@@ -478,8 +480,8 @@ async def create_chatink_post(
     uid = _uid(user)
     if not payload.caption.strip() and not payload.media_paths:
         raise HTTPException(status_code=422, detail="Ajoute une légende ou un média.")
-    bucket = _bucket()
     media = []
+    bucket = _bucket() if payload.media_paths else None
     for path in payload.media_paths:
         if not path.startswith(f"chatink-media/{uid}/") or not bucket.blob(path).exists():
             raise HTTPException(status_code=403, detail="Un média n’appartient pas à ton compte ou n’a pas été envoyé.")
@@ -536,7 +538,7 @@ async def get_chatink_feed(
         if community_id:
             membership = db.collection("chatink_communities").document(str(community_id)).collection("members").document(uid).get()
             visible = visible and membership.exists
-        if visible:
+        if visible and _post_visible_to(db, post, uid):
             items.append(row)
     items.sort(key=lambda row: (row.to_dict() or {}).get("created_at") or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
     return {"posts": [_post_view(db, row, uid) for row in items[:max(1, min(limit, 60))]]}
