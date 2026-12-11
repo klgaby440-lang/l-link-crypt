@@ -60,6 +60,7 @@ class PostCreate(BaseModel):
     community_id: str | None = Field(default=None, max_length=64)
     place_id: str | None = Field(default=None, max_length=64)
     category: str = Field(default="all", pattern="^(all|learning|laugh|inspiration|relax)$")
+    content_rating: str = Field(default="normal", pattern="^(normal|sensitive)$")
 
 
 class PlaceCreate(BaseModel):
@@ -244,6 +245,7 @@ def _post_view(db: Any, row: Any, viewer_uid: str) -> dict:
         "community_id": post.get("community_id"),
         "place_id": post.get("place_id"),
         "category": post.get("category", "all"),
+        "content_rating": post.get("content_rating", "normal"),
         "created_at": post.get("created_at"),
         "author": {
             "uid": str(post.get("author_uid") or ""),
@@ -513,6 +515,7 @@ async def create_chatink_post(
         "id": ref.id, "author_uid": uid, "caption": payload.caption.strip(),
         "media": media, "visibility": payload.visibility, "community_id": community_id,
         "place_id": payload.place_id, "category": payload.category,
+        "content_rating": payload.content_rating,
         "created_at": _now(), "updated_at": _now(),
     }
     ref.set(post)
