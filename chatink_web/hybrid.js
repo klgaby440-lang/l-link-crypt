@@ -368,7 +368,7 @@ async function appLoadSettings(){
 }
 const appStorageSet=Storage.prototype.setItem;
 Storage.prototype.setItem=function(key,value){appStorageSet.call(this,key,value);if(key==="chatink-settings"&&!appSettingsBusy&&token())setTimeout(()=>appSyncSettingsToServer().catch(()=>{}),0)};
-function mount(){ensureGoogleButton();mountTabs();if(document.querySelector(".ci-profile-page"))augmentProfile().catch(()=>{});if(document.querySelector(".top.home-head"))homeFeed().catch(()=>{});mountCallButtons();if(token())initAuth()}
+function mount(){ensureGoogleButton();mountTabs();if(document.querySelector(".ci-profile-page"))augmentProfile().catch(()=>{});if(document.querySelector(".top.home-head"))homeFeed().catch(()=>{});mountCallButtons();if(token()){initAuth();appLoadSettings().catch(()=>{});appMountFeed().catch(()=>{});appMountLlink();appMountProfile().catch(()=>{});appMountPlaces().catch(()=>{});appMountStudio()}}
 const observer=new MutationObserver(mount);const root=$("v");if(root)observer.observe(root,{childList:true,subtree:true});observer.observe(document.body,{childList:true});mount();
 document.addEventListener("click",async event=>{
  const googleButton=event.target.closest("#ciGoogleLogin");
@@ -393,6 +393,40 @@ if(b.hasAttribute("data-hi-group-attach")){event.preventDefault();event.stopImme
 if(b.id==="hiGroupSend"){event.preventDefault();event.stopImmediatePropagation();await sendGroup();return}
 if(b.hasAttribute("data-hi-go-feed")){event.preventDefault();event.stopImmediatePropagation();document.querySelector('.dk[data-p="messages"]')?.click();setTimeout(()=>document.querySelector('.ci-hybrid-tabs [data-hi-tab="feed"]')?.click(),120);return}
 }catch(e){status(e.message);console.warn("Chat Ink hybrid",e)}},true);
+
+document.addEventListener("click",async event=>{
+ const b=event.target.closest("[data-hi-google],[data-app-feed-tab],[data-app-like],[data-app-save],[data-app-comments],[data-app-share],[data-app-profile],[data-hi-place-open],[data-hi-place-result],[data-hi-place-use-location],[data-hi-place-memory],[data-hi-publish-file],[data-hi-place-back],[data-hi-map-location],#as,[data-q],[data-profile-save],[data-endorse],#addm,[data-ok],#mapSearchGo,[data-hi-report],[data-hi-delete-account]");
+ if(!b)return;
+ try{
+  if(b.hasAttribute("data-hi-google")){event.preventDefault();event.stopImmediatePropagation();await signInWithGoogle();return}
+  if(b.dataset.appFeedTab){event.preventDefault();event.stopImmediatePropagation();appFeedTab=b.dataset.appFeedTab;appFeedKey="";await appRefreshFeed();return}
+  if(b.dataset.appLike){event.preventDefault();event.stopImmediatePropagation();await appHandleLike(b);return}
+  if(b.dataset.appSave){event.preventDefault();event.stopImmediatePropagation();await appHandleSave(b);return}
+  if(b.dataset.appComments){event.preventDefault();event.stopImmediatePropagation();await openComments(b.dataset.appComments,b);return}
+  if(b.dataset.appShare){event.preventDefault();event.stopImmediatePropagation();await appSharePost(b.dataset.appShare);return}
+  if(b.dataset.appProfile){event.preventDefault();event.stopImmediatePropagation();const proxy=document.createElement("button");proxy.hidden=true;proxy.dataset.ciUser=b.dataset.appProfile;proxy.dataset.ciReturn="home";document.body.appendChild(proxy);proxy.click();proxy.remove();return}
+  if(b.dataset.hiPlaceOpen){event.preventDefault();event.stopImmediatePropagation();await appOpenPlace(b.dataset.hiPlaceOpen);return}
+  if(b.dataset.hiPlaceResult){event.preventDefault();event.stopImmediatePropagation();await appSavePlaceResult(b.dataset.hiPlaceResult);return}
+  if(b.hasAttribute("data-hi-place-use-location")){event.preventDefault();event.stopImmediatePropagation();await appUseCurrentLocation();return}
+  if(b.hasAttribute("data-hi-place-memory")){event.preventDefault();event.stopImmediatePropagation();appOpenMemoryComposer();return}
+  if(b.hasAttribute("data-hi-publish-file")){$("hiPublishFiles")?.click();return}
+  if(b.hasAttribute("data-hi-place-back")){event.preventDefault();event.stopImmediatePropagation();appSelectedPlace=null;appMountPlaces(true);return}
+  if(b.hasAttribute("data-hi-map-location")){event.preventDefault();event.stopImmediatePropagation();await appMapCurrentLocation();return}
+  if(b.id==="as"){event.preventDefault();event.stopImmediatePropagation();const input=$("ai"),value=input?.value||"";if(value.trim()){input.value="";await sendAppAiMessage(value)}return}
+  if(b.dataset.q!==undefined){event.preventDefault();event.stopImmediatePropagation();const prompts=["Résume les publications récentes et les sujets importants de ma communauté.","Aide-moi à rédiger une publication claire et intéressante.","Traduis le texte suivant en français et explique les expressions importantes : ","Quels lieux intéressants puis-je découvrir près de moi ?"];await sendAppAiMessage(prompts[Number(b.dataset.q)]||"Aide-moi avec Chat Ink.");return}
+  if(b.hasAttribute("data-profile-save")){event.preventDefault();event.stopImmediatePropagation();b.disabled=true;try{await appUpdateProfile()}catch(error){appNotify(error.message)}finally{b.disabled=false}return}
+  if(b.hasAttribute("data-endorse")){event.preventDefault();event.stopImmediatePropagation();if(!me?.username)throw new Error("Connecte-toi pour recommander un profil.");const d=await api("/api/chatink/users/"+encodeURIComponent(me.username)+"/endorsements",{method:"POST"});b.textContent="Recommandation enregistrée · "+d.count;b.disabled=true;return}
+  if(b.id==="addm"){event.preventDefault();event.stopImmediatePropagation();if(!appSelectedPlace)throw new Error("Choisis d’abord un lieu enregistré.");appOpenMemoryComposer();return}
+  if(b.hasAttribute("data-ok")&&document.querySelector("#sh .edh b")?.textContent?.includes("Nouveau souvenir")){event.preventDefault();event.stopImmediatePropagation();await appPublishFromSheet();return}
+  if(b.id==="mapSearchGo"){event.preventDefault();event.stopImmediatePropagation();await appMapSearch();return}
+  if(b.hasAttribute("data-hi-report")){event.preventDefault();event.stopImmediatePropagation();await appSubmitReport(b.dataset.targetType||"post",b.dataset.targetId||"",b.dataset.reason||"Contenu inapproprié");return}
+  if(b.hasAttribute("data-hi-delete-account")){event.preventDefault();event.stopImmediatePropagation();await api("/api/chatink/account/deletion-request",{method:"POST"});appNotify("La demande de suppression sécurisée a été enregistrée.");return}
+ }catch(error){appNotify(error.message);console.warn("Chat Ink application action",error)}
+},true);
+document.addEventListener("keydown",async event=>{
+ if(event.target?.id==="ai"&&event.key==="Enter"&&!event.shiftKey){event.preventDefault();event.stopImmediatePropagation();const input=$("ai"),value=input?.value||"";if(value.trim()){input.value="";await sendAppAiMessage(value)}}
+ if(event.target?.id==="mapSearch"&&event.key==="Enter"){event.preventDefault();event.stopImmediatePropagation();await appMapSearch()}
+});
 document.addEventListener("keydown",event=>{if(event.target?.id==="hiGroupText"&&event.key==="Enter"&&!event.shiftKey){event.preventDefault();sendGroup().catch(e=>status(e.message))}});
 ensureFirebaseAuth().catch(error=>console.warn("Chat Ink Firebase initialisation",error));
 if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
