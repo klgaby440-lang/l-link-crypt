@@ -110,3 +110,20 @@ def test_chatink_social_quota_policies_are_defined():
         if authenticated and scope.startswith("chatink_")
     }
     assert expected <= configured
+
+
+def test_chatink_hybrid_asset_is_served_with_social_features():
+    client = TestClient(app)
+    response = client.get("/chatink/hybrid.js")
+    assert response.status_code == 200
+    source = response.text
+    for feature in (
+        "/api/chatink/follow",
+        "/api/chatink/groups",
+        "/api/chatink/posts/feed",
+        "/api/chatink/communities",
+        "/api/chatink/calls",
+        "data-hi-tab",
+        "ci-hybrid-bubble",
+    ):
+        assert feature in source
