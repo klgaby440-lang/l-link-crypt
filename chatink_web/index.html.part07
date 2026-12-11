@@ -390,7 +390,7 @@ async function saveProfile(){
 function renderChatView(label){
  const root=$("v");if(!root)return;
  const name=label.display_name||label.username||"Conversation privée";
- root.innerHTML='<div class="wrap ci-page ci-chat-page"><div class="r" style="margin:6px 0 14px"><button class="ic" data-ci-back="messages">‹</button><button class="ci-result" style="flex:1;background:transparent;border:0;padding:5px" data-ci-view-profile="'+esc(label.username||"")+'"><span><b>'+esc(name)+'</b><small>@'+esc(label.username||"membre")+'</small></span></button></div><div class="chat" id="ciMessages"><div class="ci-empty">Chargement des messages…</div></div><div id="ciStatus" class="ci-status"></div><div class="comp"><div class="inp"><button class="ci-attach-button" type="button" data-ci-attach aria-label="Joindre un fichier">＋</button><input id="in" autocomplete="off" placeholder="Écris un message…"><button class="go" type="button" id="snd">↑</button></div><input id="ciFile" type="file" multiple hidden></div></div>';
+ root.innerHTML='<div class="wrap ci-page ci-chat-page" data-ci-conversation="'+esc(currentConversation)+'"><div class="r" style="margin:6px 0 14px"><button class="ic" data-ci-back="messages">‹</button><button class="ci-result" style="flex:1;background:transparent;border:0;padding:5px" data-ci-view-profile="'+esc(label.username||"")+'"><span><b>'+esc(name)+'</b><small>@'+esc(label.username||"membre")+'</small></span></button></div><div class="chat" id="ciMessages"><div class="ci-empty">Chargement des messages…</div></div><div id="ciStatus" class="ci-status"></div><div class="comp"><div class="inp"><button class="ci-attach-button" type="button" data-ci-attach aria-label="Joindre un fichier">＋</button><input id="in" autocomplete="off" placeholder="Écris un message…"><button class="go" type="button" id="snd">↑</button></div><input id="ciFile" type="file" multiple hidden></div></div>';
 }
 async function openConversation(id,label){
  currentConversation=id;currentPeerUsername=label.username||"";
@@ -545,4 +545,5 @@ if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catc
 startObserver();
 if(liveToken){api("/api/chatink/profile").then(data=>{currentProfile=data.profile;ensureHomeSearch();if($("pageTitle")?.textContent==="Messages")renderMessagesPage();if(pollHandle)clearInterval(pollHandle);pollHandle=setInterval(()=>{if(currentConversation&&document.querySelector(".ci-chat-page"))loadMessages().catch(()=>{});if(document.querySelector(".ci-messages-page"))loadConversations().catch(()=>{})},5000)}).catch(()=>clearToken())}
 </script>
+<script type="module" src="./hybrid.js"></script>
 </body></html>
