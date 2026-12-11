@@ -85,6 +85,7 @@ class ChatInkSettingsUpdate(BaseModel):
     loc: str | None = Field(default=None, pattern="^(sel|none)$")
     flt: str | None = Field(default=None, pattern="^(strict|std|off)$")
     blocked: list[str] | None = Field(default=None, max_length=300)
+    alert: bool | None = None
 
 
 class ContentReportCreate(BaseModel):
@@ -894,7 +895,7 @@ async def update_chatink_call_state(
 _SETTINGS_DEFAULTS = {
     "lang": "fr", "country": 1, "theme": "dark", "notif": "all",
     "priv": "all", "online": True, "voice": "no", "loc": "sel",
-    "flt": "std", "blocked": [],
+    "flt": "std", "blocked": [], "alert": True,
 }
 
 
