@@ -16,7 +16,8 @@ async function ensureFirebaseAuth(){
   // Reuse the exact Firebase Auth instance initialized by Llink on this page.
   // Only fall back to the same Firebase project if the host application did not expose it.
   let hostAuth=window.auth||null;
-  if(!hostAuth){
+  const isChatInkOrigin=location.pathname.startsWith("/chatink");
+  if(!hostAuth&&!isChatInkOrigin){
    for(let attempt=0;attempt<80&&!hostAuth;attempt++){
     await new Promise(resolve=>setTimeout(resolve,100));
     hostAuth=window.auth||null;
@@ -347,9 +348,9 @@ async function sendAppAiMessage(text){
     const {value,done}=await reader.read();
     if(done)break;
     buffer+=decoder.decode(value,{stream:true});
-    const frames=buffer.split("\\n\\n");buffer=frames.pop()||"";
+    const frames=buffer.split("\n\n");buffer=frames.pop()||"";
     for(const frame of frames){
-     const line=frame.split("\\n").find(x=>x.startsWith("data:"));
+     const line=frame.split("\n").find(x=>x.startsWith("data:"));
      if(!line)continue;
      const raw=line.slice(5).trim();if(!raw)continue;
      try{handleWorkEvent(JSON.parse(raw))}catch(error){if(error instanceof Error&&error.message!=="Unexpected end of JSON input")throw error}
