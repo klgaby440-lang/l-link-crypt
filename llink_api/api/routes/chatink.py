@@ -7,9 +7,13 @@ destinataire. Les envois abandonnés sont purgés après 24 heures.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import logging
 import re
+import secrets
+import time
 import uuid
+import jwt
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -33,6 +37,17 @@ USERNAME_RE = re.compile(r"^[a-z0-9_\.]{3,30}$")
 ALLOWED_MIME_PREFIXES = ("image/", "application/", "text/", "audio/", "video/")
 MAX_OBJECT_BYTES = 5_000_000_000_000  # limite GCS d'objet (5 To), pas une limite applicative basse
 UPLOAD_TTL = timedelta(hours=24)
+
+
+class StandaloneRegister(BaseModel):
+    email: str = Field(min_length=5, max_length=320)
+    password: str = Field(min_length=10, max_length=128)
+    display_name: str = Field(min_length=1, max_length=80)
+
+
+class StandaloneLogin(BaseModel):
+    identifier: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=1, max_length=128)
 
 
 class ProfileUpdate(BaseModel):
@@ -186,6 +201,111 @@ def _cleanup_expired(db: Any) -> None:
             item.reference.delete()
     except Exception:
         logger.exception("Nettoyage des pièces jointes ChatInk impossible.")
+
+
+def _standalone_password_hash(password: str, salt: bytes) -> str:
+    return hashlib.scrypt(password.encode("utf-8"), salt=salt, n=2**14, r=8, p=1, dklen=64).hex()
+
+
+def _standalone_token(uid: str, email: str, display_name: str) -> str:
+    secret = get_settings().chatink_auth_secret
+    if len(secret) < 32:
+        raise HTTPException(status_code=503, detail="Les comptes indépendants ChatInk ne sont pas configurés.")
+    now = int(time.time())
+    claims = {
+        "iss": "chatink-auth", "aud": "llink-api",
+        "sub": uid, "uid": uid, "email": email, "full_name": display_name,
+        "scope": "chatink:local", "iat": now, "nbf": now,
+        "exp": now + 30 * 24 * 60 * 60, "jti": secrets.token_urlsafe(24),
+    }
+    return jwt.encode(claims, secret, algorithm="HS256")
+
+
+@router.post("/auth/register", status_code=201)
+async def register_standalone_chatink(
+    payload: StandaloneRegister,
+    request: Request,
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user={"uid": "anonymous"}, db=db, scope="chatink_register")
+    email = payload.email.strip().lower()
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        raise HTTPException(status_code=422, detail="Adresse e-mail invalide.")
+    email_key = hashlib.sha256(email.encode("utf-8")).hexdigest()
+    uid = "chatink_local_" + uuid.uuid4().hex
+    salt = secrets.token_bytes(16)
+    password_hash = _standalone_password_hash(payload.password, salt)
+    index_ref = db.collection("chatink_email_index").document(email_key)
+    try:
+        index_ref.create({"uid": uid, "email": email, "created_at": datetime.now(timezone.utc)})
+    except AlreadyExists:
+        raise HTTPException(status_code=409, detail="Un compte ChatInk utilise déjà cette adresse e-mail.") from None
+    try:
+        db.collection("chatink_accounts").document(uid).create({
+            "uid": uid, "email": email,
+            "display_name": payload.display_name.strip(),
+            "password_salt": salt.hex(), "password_hash": password_hash,
+            "created_at": datetime.now(timezone.utc),
+            "updated_at": datetime.now(timezone.utc),
+        })
+    except Exception:
+        index_ref.delete()
+        logger.exception("Création d'un compte indépendant ChatInk impossible.")
+        raise HTTPException(status_code=503, detail="Impossible de créer le compte ChatInk.") from None
+    token = _standalone_token(uid, email, payload.display_name.strip())
+    return {
+        "access_token": token, "token_type": "bearer",
+        "user": {"uid": uid, "email": email, "full_name": payload.display_name.strip()},
+    }
+
+
+@router.post("/auth/login")
+async def login_standalone_chatink(
+    payload: StandaloneLogin,
+    request: Request,
+    db: Any | None = Depends(get_db),
+):
+    db = _require_db(db)
+    await enforce_endpoint_quota(request=request, user={"uid": "anonymous"}, db=db, scope="chatink_login")
+    identifier = payload.identifier.strip().lower()
+    email = identifier
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", identifier):
+        username_ref = db.collection("chatink_usernames").document(identifier)
+        username_doc = username_ref.get()
+        if not username_doc.exists:
+            raise HTTPException(status_code=401, detail="Identifiant ou mot de passe incorrect.")
+        target_uid = str((username_doc.to_dict() or {}).get("uid") or "")
+        account_doc = db.collection("chatink_accounts").document(target_uid).get()
+        if not account_doc.exists:
+            raise HTTPException(status_code=401, detail="Identifiant ou mot de passe incorrect.")
+        account = account_doc.to_dict() or {}
+        email = str(account.get("email") or "")
+    else:
+        email_key = hashlib.sha256(email.encode("utf-8")).hexdigest()
+        index_doc = db.collection("chatink_email_index").document(email_key).get()
+        if not index_doc.exists:
+            raise HTTPException(status_code=401, detail="Identifiant ou mot de passe incorrect.")
+        target_uid = str((index_doc.to_dict() or {}).get("uid") or "")
+        account_doc = db.collection("chatink_accounts").document(target_uid).get()
+        if not account_doc.exists:
+            raise HTTPException(status_code=401, detail="Identifiant ou mot de passe incorrect.")
+        account = account_doc.to_dict() or {}
+    try:
+        salt = bytes.fromhex(str(account.get("password_salt") or ""))
+        expected = str(account.get("password_hash") or "")
+        actual = _standalone_password_hash(payload.password, salt)
+        valid = bool(expected) and hmac.compare_digest(actual, expected)
+    except (ValueError, TypeError):
+        valid = False
+    if not valid:
+        raise HTTPException(status_code=401, detail="Identifiant ou mot de passe incorrect.")
+    display_name = str(account.get("display_name") or "Utilisateur")
+    token = _standalone_token(str(account["uid"]), email, display_name)
+    return {
+        "access_token": token, "token_type": "bearer",
+        "user": {"uid": str(account["uid"]), "email": email, "full_name": display_name},
+    }
 
 
 @router.get("/profile")
