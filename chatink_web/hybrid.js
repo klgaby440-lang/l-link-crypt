@@ -105,7 +105,7 @@ const css=[
 ".ci-home-feed{margin:14px 0;display:grid;gap:10px}",
 "@media(max-width:600px){.ci-hybrid-tabs{margin:0 -3px}.ci-call-videos{grid-template-columns:1fr}.ci-call-videos video{max-height:190px}}"
 ].join("\n");
-const style=document.createElement("style");style.id="chatink-hybrid-style";style.textContent=css;document.head.appendChild(style);
+const style=document.createElement("style");style.id="chatink-hybrid-style";style.textContent=css+"\n.ci-studio-media{width:100%;display:grid;gap:4px;text-align:left;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card2);color:var(--ink)}.ci-studio-media small{color:var(--mut)}.ci-studio-media.active,.ci-studio-timeline-clip.active{outline:2px solid #5c7cfa}.ci-studio-timeline-clip{max-width:190px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--card);color:var(--ink)}.ci-studio-overlay{position:absolute;z-index:2;left:5%;right:5%;bottom:7%;padding:10px;text-align:center;color:#fff;font-weight:800;text-shadow:0 2px 8px #000;background:#0005;border-radius:10px;pointer-events:none}.studio-canvas{position:relative}.ci-map-marker{width:30px;height:30px;border:0;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#6557d9;color:#fff;font-size:17px;box-shadow:0 2px 8px #0005}.ci-map-marker::first-letter{transform:rotate(45deg)}.ci-app-author{border:0;background:none;color:var(--ink);font-weight:700;padding:0}.ci-app-caption{white-space:pre-wrap;overflow-wrap:anywhere}";document.head.appendChild(style);
 async function api(path,options={}){const authToken=await accessToken();if(!authToken)throw new Error("Connecte-toi avec ton compte Google depuis la rubrique Messages.");const response=await fetch(API+path,{...options,headers:{...headers(authToken),...(options.headers||{})},cache:"no-store"});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||"Action Chat Ink impossible.");return data}
 const json=(method,body)=>({method,body:JSON.stringify(body)});
 function status(message){const el=$("ciStatus")||$("hiGroupStatus");if(el)el.textContent=message||"";else if(message)console.warn(message)}
@@ -213,7 +213,7 @@ function appPostHtml(post){
   else html+='<img class="ci-hybrid-feed-media" src="'+esc(media.url)+'" alt="Publication de '+esc(name)+'" loading="lazy">';
  }
  if(post.place_id)html+='<div class="ci-hybrid-muted">Publication associée à un lieu</div>';
- html+='<div class="ci-hybrid-actions"><button data-app-like="'+esc(post.id)+'">'+(post.liked_by_me?"♥ ":"♡ ")+'<span>'+Number(post.likes_count||0)+'</span></button><button data-app-comments="'+esc(post.id)+'">Commentaires · '+Number(post.comments_count||0)+'</button><button data-app-save="'+esc(post.id)+'">Enregistrer</button><button data-app-share="'+esc(post.id)+'">Partager</button></div></article>';
+ html+='<div class="ci-hybrid-actions"><button data-app-like="'+esc(post.id)+'" data-liked="'+(post.liked_by_me?"yes":"no")+'">'+(post.liked_by_me?"♥ ":"♡ ")+'<span>'+Number(post.likes_count||0)+'</span></button><button data-app-comments="'+esc(post.id)+'">Commentaires · '+Number(post.comments_count||0)+'</button><button data-app-save="'+esc(post.id)+'" data-saved="'+(post.saved_by_me?"yes":"no")+'">'+(post.saved_by_me?"Enregistré":"Enregistrer")+'</button><button data-app-share="'+esc(post.id)+'">Partager</button></div></article>';
  return html;
 }
 async function appLoadFeed(category="all",limit=40){
@@ -278,6 +278,11 @@ function appHistoryKey(){return "chatink-ai-history:"+String(me?.uid||window.aut
 function appMountLlink(){
  if(($("pageTitle")?.textContent||"").trim()!=="L‑Link"&&($("pageTitle")?.textContent||"").trim()!=="L-Link")return;
  const host=$("am"),head=document.querySelector(".ai-head"),composer=document.querySelector(".ai-wrap .comp");if(!host||!composer)return;
+ if(!token()){
+  host.innerHTML=appNeedLogin();
+  if(head)head.querySelector("small")?.replaceChildren(document.createTextNode("Connecte-toi avec Google pour accéder à L-Link."));
+  return;
+ }
  if(!host.dataset.appMounted){
   host.dataset.appMounted="yes";
   try{appAiHistory=JSON.parse(localStorage.getItem(appHistoryKey())||"[]")}catch(_){appAiHistory=[]}
@@ -732,11 +737,12 @@ function appUpdateProfile(){
  const name=$("profName")?.value.trim()||me?.display_name||"Utilisateur";
  const bio=$("profBio")?.value.trim()||"";
  if(!me)throw new Error("Connecte-toi avec Google.");
- if(!/^[a-z0-9_.]{3,30}$/i.test(me.username||""))throw new Error("Ton nom d’utilisateur doit être configuré dans Mon profil depuis Messages.");
+ const username=$("profUsername")?.value.trim().toLowerCase()||me.username;
+ if(!/^[a-z0-9_.]{3,30}$/.test(username))throw new Error("Le nom d’utilisateur doit contenir 3 à 30 lettres, chiffres, points ou tirets bas.");
  const selected=[...document.querySelectorAll("[data-lang].on")].map(x=>x.dataset.lang);
- const body={username:me.username,display_name:name,bio,about:$("profAbout")?.value.trim()||me.about||"",location:$("profLocation")?.value.trim()||me.location||"",website:$("profWebsite")?.value.trim()||me.website||"",languages:selected};
+ const body={username,display_name:name,bio,about:$("profAbout")?.value.trim()||me.about||"",location:$("profLocation")?.value.trim()||me.location||"",website:$("profWebsite")?.value.trim()||me.website||"",languages:selected};
  await api("/api/chatink/profile",{method:"PUT",body:JSON.stringify(body)});
- me={...me,display_name:name,bio,languages:selected};appNotify("Profil enregistré dans ton compte Firebase.");return me;
+ me={...me,username,display_name:name,bio,languages:selected};appNotify("Profil enregistré dans ton compte Firebase.");return me;
 }
 
 async function appOpenPublicProfile(username){
@@ -756,7 +762,7 @@ async function appMountProfile(){
   const cover=root.querySelector(".profile-cover"),avatarBox=cover?.querySelector(".pav");
   if(avatarBox&&me.avatar_url){avatarBox.style.backgroundImage='url("'+String(me.avatar_url).replace(/["\\]/g,"")+'")';avatarBox.style.backgroundSize="cover";avatarBox.style.backgroundPosition="center"}
   if(cover&&!root.querySelector("#hiProfilePhoto")){const photo=document.createElement("div");photo.className="ci-hybrid-card";photo.innerHTML='<label class="ci-fields"><span>Photo de profil (JPG, PNG ou WebP · 5 Mo max.)</span><input id="hiProfilePhoto" type="file" accept="image/jpeg,image/png,image/webp"></label>';cover.insertAdjacentElement("afterend",photo);photo.querySelector("input").addEventListener("change",async event=>{const file=event.target.files?.[0];if(!file)return;try{const path=await appProfileAvatarUpload(file);await api("/api/chatink/profile",{method:"PUT",body:JSON.stringify({username:me.username,display_name:$("profName")?.value||me.display_name,bio:$("profBio")?.value||me.bio||"",about:$("profAbout")?.value||me.about||"",location:$("profLocation")?.value||me.location||"",website:$("profWebsite")?.value||me.website||"",languages:me.languages||[],avatar_path:path})});const data=await api("/api/chatink/profile");me=data.profile;const avatarBox=document.querySelector(".profile-cover .pav");if(avatarBox&&me.avatar_url){avatarBox.style.backgroundImage='url("'+String(me.avatar_url).replace(/["\\]/g,"")+'")';avatarBox.style.backgroundSize="cover";avatarBox.style.backgroundPosition="center"}appNotify("Photo de profil mise à jour.")}catch(error){appNotify(error.message)}})}
-  if(!root.querySelector("#hiProfileExtra")){const panel=document.createElement("div");panel.id="hiProfileExtra";panel.className="ci-hybrid-card";panel.innerHTML='<label class="ci-fields">Présentation détaillée<textarea id="profAbout" maxlength="500" rows="3" placeholder="Parle de tes centres d’intérêt…"></textarea></label><label class="ci-fields">Ville ou région<input id="profLocation" maxlength="100" placeholder="Ex. Bukavu"></label><label class="ci-fields">Site web<input id="profWebsite" maxlength="180" type="url" placeholder="https://…"></label><div class="ci-hybrid-muted">Nom d’utilisateur : @'+esc(me.username||"")+'</div>';const info=root.querySelector("#profBio");info?.parentElement?.insertAdjacentElement("afterend",panel);$("profAbout").value=me.about||"";$("profLocation").value=me.location||"";$("profWebsite").value=me.website||""}
+  if(!root.querySelector("#hiProfileExtra")){const panel=document.createElement("div");panel.id="hiProfileExtra";panel.className="ci-hybrid-card";panel.innerHTML='<label class="ci-fields">Nom d’utilisateur<input id="profUsername" maxlength="30" value="'+esc(me.username||"")+'" placeholder="mon_nom"></label><label class="ci-fields">Présentation détaillée<textarea id="profAbout" maxlength="500" rows="3" placeholder="Parle de tes centres d’intérêt…"></textarea></label><label class="ci-fields">Ville ou région<input id="profLocation" maxlength="100" placeholder="Ex. Bukavu"></label><label class="ci-fields">Site web<input id="profWebsite" maxlength="180" type="url" placeholder="https://…"></label>';const info=root.querySelector("#profBio");info?.parentElement?.insertAdjacentElement("afterend",panel);$("profUsername").value=me.username||"";$("profAbout").value=me.about||"";$("profLocation").value=me.location||"";$("profWebsite").value=me.website||""}
   root.querySelectorAll("[data-lang]").forEach(button=>button.classList.toggle("on",(me.languages||[]).includes(button.dataset.lang)));
   const stats=root.querySelectorAll(".profile-cover .stat b");
   if(stats[0])stats[0].textContent=String(me.followers_count||0);
