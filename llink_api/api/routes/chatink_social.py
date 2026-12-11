@@ -903,7 +903,7 @@ async def get_chatink_settings(
     ref = db.collection("chatink_settings").document(_uid(user))
     snap = ref.get()
     saved = snap.to_dict() or {}
-    return {"settings": {**_SETTINGS_DEFAULTS, **saved}}
+    return {"settings": {**_SETTINGS_DEFAULTS, **saved}, "configured": snap.exists}
 
 
 @router.put("/settings")
