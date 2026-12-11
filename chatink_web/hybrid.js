@@ -13,11 +13,20 @@ async function ensureFirebaseAuth(){
    import("https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js")
   ]);
   const config={apiKey:"AIzaSyDJPf1206nZjpw58OOnCpX4Gq9YFFQ0nUU",authDomain:"llink-ee40e.firebaseapp.com",projectId:"llink-ee40e"};
+  // Reuse the exact Firebase Auth instance initialized by Llink on this page.
+  // Only fall back to the same Firebase project if the host application did not expose it.
+  let hostAuth=window.auth||null;
+  if(!hostAuth){
+   for(let attempt=0;attempt<80&&!hostAuth;attempt++){
+    await new Promise(resolve=>setTimeout(resolve,100));
+    hostAuth=window.auth||null;
+   }
+  }
   const existing=appSdk.getApps().find(app=>app.options.projectId===config.projectId);
-  const app=existing||appSdk.initializeApp(config,"chatink-web");
-  firebaseAuth=authSdk.getAuth(app);
+  const app=existing||appSdk.initializeApp(config,"llink-ee40e-chatink");
+  firebaseAuth=hostAuth||authSdk.getAuth(app);
   firebaseProvider=new authSdk.GoogleAuthProvider();
-  await authSdk.setPersistence(firebaseAuth,authSdk.browserLocalPersistence);
+  if(!hostAuth)await authSdk.setPersistence(firebaseAuth,authSdk.browserLocalPersistence);
   authSdk.onAuthStateChanged(firebaseAuth,async user=>{
    firebaseUser=user||null;
    if(user){
