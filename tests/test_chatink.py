@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from llink_api.api.routes.chatink import _safe_filename, _standalone_password_hash
+from llink_api.api.routes.chatink import _public_profile, _safe_filename, _standalone_password_hash
 from main import app
 
 
@@ -42,3 +42,38 @@ def test_chatink_pwa_is_served_from_llink():
     assert manifest.json()["display"] == "standalone"
     service_worker = client.get("/chatink/sw.js")
     assert service_worker.status_code == 200
+
+
+def test_chatink_public_profile_does_not_expose_private_account_fields():
+    profile = _public_profile({
+        "uid": "internal-user-id",
+        "username": "gaby_01",
+        "display_name": "Gaby",
+        "bio": "Bonjour",
+        "about": "Centres d’intérêt",
+        "location": "Bukavu",
+        "website": "https://example.com",
+        "email": "private@example.com",
+        "crypt_id": "private-crypt-id",
+        "avatar_path": "chatink-profile/internal-user-id/avatar.jpg",
+    })
+    assert profile["username"] == "gaby_01"
+    assert profile["display_name"] == "Gaby"
+    assert profile["about"] == "Centres d’intérêt"
+    assert profile["location"] == "Bukavu"
+    assert "email" not in profile
+    assert "uid" not in profile
+    assert "crypt_id" not in profile
+    assert "avatar_path" not in profile
+
+
+def test_chatink_uses_main_messages_and_home_search_without_floating_duplicate():
+    response = TestClient(app).get("/chatink/")
+    assert response.status_code == 200
+    page = response.text
+    assert 'id="ciLiveLaunch"' not in page
+    assert 'id="ciLive"' not in page
+    assert 'id="ciText"' not in page
+    assert "ciHomeSearch" in page
+    assert "ciAvatarFile" in page
+    assert "data-ci-start-chat" in page
