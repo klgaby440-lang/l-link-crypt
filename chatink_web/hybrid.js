@@ -40,7 +40,8 @@ async function ensureFirebaseAuth(){
    }else if(sessionStorage.getItem("chatink-token-type")==="firebase"){
     sessionStorage.removeItem("chatink-crypt-token");
     sessionStorage.removeItem("chatink-token-type");
-    currentProfile=null;
+    currentProfile=null;me=null;appSettings=null;authLoaded=false;
+    location.reload();
    }
   });
   return {app,auth:firebaseAuth,sdk:authSdk};
@@ -337,7 +338,7 @@ async function appLoadPlaces(){
 function appMountPlaces(force=false){
  if(($("pageTitle")?.textContent||"").trim()!=="Lieux")return;
  const wrap=$("v")?.querySelector(".wrap");if(!wrap)return;
- if(wrap.querySelector("#hiPlacesApp")&&!force){loadSavedPlacesUi().catch(()=>{});return}
+ if(wrap.querySelector("#hiPlacesApp")&&!force)return
  wrap.querySelectorAll(".pills,.seg,.pnl,.yr,.row3").forEach(x=>x.hidden=true);
  const hero=wrap.querySelector(".pro");
  if(hero){const title=hero.querySelector("h2");if(title)title.textContent="Mes lieux";const subtitle=hero.querySelector(".sec");if(subtitle)subtitle.textContent="Recherche, enregistre et partage tes souvenirs dans des lieux réels."}
