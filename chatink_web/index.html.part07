@@ -53,6 +53,7 @@ show(page);
  document.addEventListener('click',e=>{
   const b=e.target.closest('[data-studio-action]');if(!b||!active())return;
   const action=b.dataset.studioAction;
+  if(typeof window.chatInkStudioHandleAction==='function'){e.preventDefault();e.stopImmediatePropagation();window.chatInkStudioHandleAction(action,b,e);return;}
   if(action==='import')return; // conserve le sélecteur de fichiers déjà présent
   if(action==='play'){
    const media=$('.studio-canvas video');
