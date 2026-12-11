@@ -102,7 +102,20 @@ def _bucket():
     try:
         bucket = storage.bucket(settings.firebase_storage_bucket)
         if not _bucket_policies_ready:
-            try:
+            bucket.reload()
+            rules = list(bucket.lifecycle_rules or [])
+            has_chatink_rule = any(
+                rule.get("action", {}).get("type") == "Delete"
+                and "chatink-temp/" in (rule.get("condition", {}).get("matchesPrefix") or [])
+                for rule in rules
+            )
+            if not has_chatink_rule:
+                rules.append({
+                    "action": {"type": "Delete"},
+                    "condition": {"age": 1, "matchesPrefix": ["chatink-temp/"]},
+                })
+                bucket.lifecycle_rules = rules
+                bucket.patch()
                 bucket.reload()
                 rules = list(bucket.lifecycle_rules or [])
                 has_chatink_rule = any(
@@ -110,16 +123,9 @@ def _bucket():
                     and "chatink-temp/" in (rule.get("condition", {}).get("matchesPrefix") or [])
                     for rule in rules
                 )
-                if not has_chatink_rule:
-                    rules.append({
-                        "action": {"type": "Delete"},
-                        "condition": {"age": 1, "matchesPrefix": ["chatink-temp/"]},
-                    })
-                    bucket.lifecycle_rules = rules
-                    bucket.patch()
-                _bucket_policies_ready = True
-            except Exception:
-                logger.warning("La règle de purge Cloud Storage n'a pas pu être vérifiée.", exc_info=True)
+            if not has_chatink_rule:
+                raise RuntimeError("La règle de suppression automatique des fichiers temporaires est absente.")
+            _bucket_policies_ready = True
         return bucket
     except Exception as exc:
         logger.exception("Initialisation du stockage temporaire ChatInk impossible.")
@@ -142,8 +148,12 @@ def _ensure_bucket_cors(bucket: Any, origin: str | None) -> None:
         })
         bucket.cors = rules
         bucket.patch()
-    except Exception:
-        logger.warning("Impossible d'ajouter automatiquement l'origine CORS ChatInk au bucket.", exc_info=True)
+    except Exception as exc:
+        logger.exception("Impossible de configurer CORS sur le bucket ChatInk.")
+        raise HTTPException(
+            status_code=503,
+            detail="Le bucket doit autoriser les transferts depuis l'application ChatInk avant tout envoi.",
+        ) from exc
 
 
 def _ensure_profile(db: Any, user: dict) -> dict:
