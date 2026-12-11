@@ -241,6 +241,10 @@ def _profile_avatar_url(profile: dict) -> str | None:
 
 
 def _public_profile(profile: dict) -> dict:
+    expiry = profile.get("online_until")
+    if isinstance(expiry, datetime) and expiry.tzinfo is None:
+        expiry = expiry.replace(tzinfo=timezone.utc)
+    is_online = bool(profile.get("show_online") and isinstance(expiry, datetime) and expiry > datetime.now(timezone.utc))
     return {
         "username": profile.get("username", ""),
         "display_name": profile.get("display_name", ""),
@@ -249,6 +253,7 @@ def _public_profile(profile: dict) -> dict:
         "location": profile.get("location", ""),
         "website": profile.get("website", ""),
         "languages": profile.get("languages", []),
+        "is_online": is_online,
         "avatar_url": _profile_avatar_url(profile),
     }
 
