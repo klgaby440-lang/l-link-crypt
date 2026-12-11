@@ -164,6 +164,7 @@ def _public_profile(db: Any, profile: dict, viewer_uid: str | None = None) -> di
         "following_count": _count_subcollection(ref, "following"),
         "posts_count": _count_user_posts(db, uid),
         "is_following": bool(viewer_uid and viewer_uid != uid and _is_following(db, viewer_uid, uid)),
+        "endorsements_count": _count_subcollection(ref, "endorsements"),
         "is_self": bool(viewer_uid and viewer_uid == uid),
     }
 
@@ -184,6 +185,10 @@ def _post_visible_to(db: Any, post: dict, viewer_uid: str) -> bool:
         if visibility == "followers" and not _is_following(db, viewer_uid, author_uid):
             return False
         if visibility not in {"public", "followers"}:
+            return False
+        settings = db.collection("chatink_settings").document(author_uid).get()
+        privacy = str((settings.to_dict() or {}).get("priv") or "all")
+        if privacy == "me" or (privacy == "fol" and not _is_following(db, viewer_uid, author_uid)):
             return False
     community_id = post.get("community_id")
     if community_id:
