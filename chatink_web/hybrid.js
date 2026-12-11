@@ -727,7 +727,7 @@ window.addEventListener("chatink-settings-saved",event=>{
  });
 });
 const appProfileAvatarUpload=async file=>{
- if(!file||!/^image\\/(jpeg|png|webp)$/.test(file.type))throw new Error("Choisis une photo JPG, PNG ou WebP.");
+ if(!file||!/^image\/(jpeg|png|webp)$/.test(file.type))throw new Error("Choisis une photo JPG, PNG ou WebP.");
  if(file.size>5_000_000)throw new Error("La photo de profil doit faire 5 Mo maximum.");
  const session=await api("/api/chatink/profile/avatar-upload-session",json("POST",{filename:file.name,content_type:file.type,size:file.size}));
  const response=await fetch(session.upload_url,{method:"PUT",headers:{"Content-Range":"bytes 0-"+(file.size-1)+"/"+file.size,"Content-Type":file.type},body:file});
