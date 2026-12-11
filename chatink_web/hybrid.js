@@ -185,7 +185,7 @@ async function acceptIncoming(){if(!call?.incoming)return;const peer=await getPe
 async function endCall(state="ended",send=true){const current=call;if(send&&current){try{await api("/api/chatink/calls/"+current.id+"/state",json("POST",{state}))}catch(e){console.warn(e)}}if(callPoll)clearInterval(callPoll);callPoll=null;if(pc){pc.close();pc=null}if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null}call=null;lastSignal=0;pendingIce=[];if($("hiCallOverlay"))$("hiCallOverlay").classList.remove("open")}
 async function pollIncoming(){if(!token()||call)return;try{const d=await api("/api/chatink/calls/active"),incoming=(d.calls||[]).find(c=>c.caller_uid!==me?.uid&&c.state==="ringing"&&c.id!==lastIncoming);if(!incoming)return;lastIncoming=incoming.id;call={id:incoming.id,mode:incoming.mode,incoming:true};lastSignal=0;showCall("Appel "+(incoming.mode==="video"?"vidéo entrant":"audio entrant"),true);await processSignals();startSignalPolling()}catch(e){console.debug("Incoming call",e)}}
 function mountCallButtons(){const page=document.querySelector(".ci-chat-page:not(.ci-hybrid-group-chat)");if(!page||page.querySelector("[data-hi-call]"))return;const id=page.dataset.ciConversation;if(!id)return;const head=page.querySelector(".r");if(!head)return;const actions=document.createElement("div");actions.className="ci-hybrid-actions";actions.style.margin="0";actions.innerHTML='<button data-hi-call="audio" data-conversation="'+esc(id)+'" aria-label="Appel audio">☎</button><button data-hi-call="video" data-conversation="'+esc(id)+'" aria-label="Appel vidéo">▣</button>';head.appendChild(actions)}
-async function initAuth(){if(authLoaded||!token())return;authLoaded=true;try{const d=await api("/api/chatink/profile");me=d.profile;setInterval(pollIncoming,15000)}catch(e){authLoaded=false}}
+async function initAuth(){if(authLoaded||!token())return;authLoaded=true;try{const d=await api("/api/chatink/profile");me=d.profile;setInterval(pollIncoming,15000);appMountLlink();appMountProfile().catch(()=>{});appMountFeed().catch(()=>{});appMountPlaces().catch(()=>{});appMountMap().catch(()=>{})}catch(e){authLoaded=false;console.warn("Chat Ink profile",e)}}
 function ensureGoogleButton(){
  const host=document.querySelector(".ci-messages-page .ci-panel");
  if(!host||token()||host.querySelector("#ciGoogleLogin"))return;
@@ -443,7 +443,7 @@ async function appMapSearch(){
   const response=await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&q="+encodeURIComponent(q),{headers:{"Accept":"application/json","Accept-Language":"fr"}});
   if(!response.ok)throw new Error("Recherche cartographique indisponible.");
   const rows=await response.json();window.__chatInkMapResults=rows;
-  const host=$("hiMapSearchResults");if(host){host.innerHTML="";for(let i=0;i<rows.length;i++){const item=rows[i],b=document.createElement("button");b.className="ci-result";b.dataset.hiPlaceResult=String(i);b.innerHTML='<span class="ci-avatar">⌖</span><span><b>'+esc(item.name||item.display_name?.split(",")[0]||"Lieu")+'</b><small>'+esc(item.display_name||"")+'</small></span><span>Enregistrer</span>';host.appendChild(b)}if(!rows.length)host.textContent="Aucun lieu trouvé."}
+  const host=$("hiMapSearchResults");if(host){host.innerHTML="";for(let i=0;i<rows.length;i++){const item=rows[i],b=document.createElement("button");b.className="ci-result";b.dataset.hiMapResult=String(i);b.innerHTML='<span class="ci-avatar">⌖</span><span><b>'+esc(item.name||item.display_name?.split(",")[0]||"Lieu")+'</b><small>'+esc(item.display_name||"")+'</small></span><span>Enregistrer</span>';host.appendChild(b)}if(!rows.length)host.textContent="Aucun lieu trouvé."}
   if(rows[0]&&window.chatInkMap)window.chatInkMap.flyTo({center:[Number(rows[0].lon),Number(rows[0].lat)],zoom:12,duration:900});
   appNotify(rows.length?"Résultats affichés sur la carte.":"Aucun résultat.");
  }finally{if(button)button.disabled=false}
@@ -595,7 +595,7 @@ function studioSwitchTab(tab){
 }
 async function studioTranscribeSelected(){
  const clip=studioSelectedClip();if(!clip)throw new Error("Sélectionne un média audio.");
- if(!clip.kind==="audio")throw new Error("Sélectionne un fichier audio.");
+ if(clip.kind!=="audio")throw new Error("Sélectionne un fichier audio.");
  const authToken=await accessToken();const form=new FormData();form.append("file",clip.file,clip.name);
  const response=await fetch(API+"/api/audio",{method:"POST",headers:{"Authorization":"Bearer "+authToken},body:form});
  const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||"Transcription indisponible.");
@@ -716,7 +716,7 @@ async function appLoadSettings(){
 }
 const appStorageSet=Storage.prototype.setItem;
 Storage.prototype.setItem=function(key,value){appStorageSet.call(this,key,value);if(key==="chatink-settings"&&!appSettingsBusy&&token())setTimeout(()=>appSyncSettingsToServer().catch(()=>{}),0)};
-function mount(){ensureGoogleButton();mountTabs();if(document.querySelector(".ci-profile-page"))augmentProfile().catch(()=>{});if(document.querySelector(".top.home-head"))homeFeed().catch(()=>{});mountCallButtons();if(token()){initAuth();appLoadSettings().catch(()=>{});appMountFeed().catch(()=>{});appMountLlink();appMountProfile().catch(()=>{});appMountPlaces().catch(()=>{});appMountStudio()}}
+function mount(){ensureGoogleButton();mountTabs();if(document.querySelector(".ci-profile-page"))augmentProfile().catch(()=>{});if(document.querySelector(".top.home-head"))homeFeed().catch(()=>{});mountCallButtons();if(token()){initAuth();appLoadSettings().catch(()=>{});appMountFeed().catch(()=>{});appMountLlink();appMountProfile().catch(()=>{});appMountPlaces().catch(()=>{});appMountMap().catch(()=>{});appMountStudio()}}
 const observer=new MutationObserver(mount);const root=$("v");if(root)observer.observe(root,{childList:true,subtree:true});observer.observe(document.body,{childList:true});mount();
 document.addEventListener("click",async event=>{
  const googleButton=event.target.closest("#ciGoogleLogin");
@@ -743,7 +743,7 @@ if(b.hasAttribute("data-hi-go-feed")){event.preventDefault();event.stopImmediate
 }catch(e){status(e.message);console.warn("Chat Ink hybrid",e)}},true);
 
 document.addEventListener("click",async event=>{
- const b=event.target.closest("[data-hi-google],[data-app-feed-tab],[data-app-like],[data-app-save],[data-app-comments],[data-app-share],[data-app-profile],[data-hi-place-open],[data-hi-place-result],[data-hi-place-use-location],[data-hi-place-memory],[data-hi-publish-file],[data-hi-place-back],[data-hi-map-location],#as,[data-q],[data-profile-save],[data-endorse],#addm,[data-ok],#mapSearchGo,[data-hi-report],[data-hi-delete-account]");
+ const b=event.target.closest("[data-hi-google],[data-hi-map-result],[data-hi-memory-publish],[data-hi-memory-close],[data-studio-select],[data-studio-select-id],[data-studio-remove],[data-studio-trim-save],[data-studio-text-apply],[data-app-feed-tab],[data-app-like],[data-app-save],[data-app-comments],[data-app-share],[data-app-profile],[data-hi-place-open],[data-hi-place-result],[data-hi-place-use-location],[data-hi-place-memory],[data-hi-publish-file],[data-hi-place-back],[data-hi-map-location],#as,[data-q],[data-profile-save],[data-endorse],#addm,[data-ok],#mapSearchGo,[data-hi-report],[data-hi-delete-account]");
  if(!b)return;
  try{
   if(b.hasAttribute("data-hi-google")){event.preventDefault();event.stopImmediatePropagation();await signInWithGoogle();return}
@@ -755,6 +755,16 @@ document.addEventListener("click",async event=>{
   if(b.dataset.appProfile){event.preventDefault();event.stopImmediatePropagation();const proxy=document.createElement("button");proxy.hidden=true;proxy.dataset.ciUser=b.dataset.appProfile;proxy.dataset.ciReturn="home";document.body.appendChild(proxy);proxy.click();proxy.remove();return}
   if(b.dataset.hiPlaceOpen){event.preventDefault();event.stopImmediatePropagation();await appOpenPlace(b.dataset.hiPlaceOpen);return}
   if(b.dataset.hiPlaceResult){event.preventDefault();event.stopImmediatePropagation();await appSavePlaceResult(b.dataset.hiPlaceResult);return}
+  if(b.dataset.hiMapResult){event.preventDefault();event.stopImmediatePropagation();const item=window.__chatInkMapResults?.[Number(b.dataset.hiMapResult)];if(!item)throw new Error("Résultat cartographique expiré.");window.__chatInkPlaceResults=[item];await appSavePlaceResult(0);return}
+  if(b.hasAttribute("data-hi-memory-close")){event.preventDefault();event.stopImmediatePropagation();$("sheet")?.classList.remove("on");return}
+  if(b.hasAttribute("data-hi-memory-publish")){event.preventDefault();event.stopImmediatePropagation();await appPublishMemory();return}
+  if(b.dataset.studioSelect!==undefined){event.preventDefault();event.stopImmediatePropagation();studioSelected=Number(b.dataset.studioSelect);studioRender();return}
+  if(b.dataset.studioSelectId){event.preventDefault();event.stopImmediatePropagation();studioSelected=studioClips.findIndex(c=>c.id===b.dataset.studioSelectId);studioRender();return}
+  if(b.dataset.studioRemove!==undefined){event.preventDefault();event.stopImmediatePropagation();await studioRemove(Number(b.dataset.studioRemove));return}
+  if(b.hasAttribute("data-studio-trim-save")){event.preventDefault();event.stopImmediatePropagation();studioTrimSave();return}
+  if(b.hasAttribute("data-studio-text-apply")){event.preventDefault();event.stopImmediatePropagation();studioText=$("hiStudioTextEdit")?.value.trim()||"";studioRender();return}
+  if(b.dataset.stab){event.preventDefault();event.stopImmediatePropagation();studioSwitchTab(b.dataset.stab);return}
+
   if(b.hasAttribute("data-hi-place-use-location")){event.preventDefault();event.stopImmediatePropagation();await appUseCurrentLocation();return}
   if(b.hasAttribute("data-hi-place-memory")){event.preventDefault();event.stopImmediatePropagation();appOpenMemoryComposer();return}
   if(b.hasAttribute("data-hi-publish-file")){$("hiPublishFiles")?.click();return}
