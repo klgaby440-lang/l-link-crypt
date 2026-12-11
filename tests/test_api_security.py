@@ -309,6 +309,14 @@ def test_manageink_sso_token_fails_closed_without_shared_secret(monkeypatch):
         ("chatink_send", True, 30, 1500),
         ("chatink_receive", True, 90, 20000),
         ("chatink_delivery", True, 30, 1500),
+        ("chatink_follow", True, 30, 500),
+        ("chatink_followers", True, 30, 1000),
+        ("chatink_contacts", True, 30, 1000),
+        ("chatink_groups", True, 15, 300),
+        ("chatink_post_upload", True, 8, 100),
+        ("chatink_posts", True, 30, 1500),
+        ("chatink_communities", True, 20, 500),
+        ("chatink_calls", True, 30, 2000),
     ],
 )
 def test_chatink_quota_policies_are_defined(
@@ -332,6 +340,14 @@ def test_chatink_has_no_missing_quota_policy_for_authenticated_routes():
         "chatink_send",
         "chatink_receive",
         "chatink_delivery",
+        "chatink_follow",
+        "chatink_followers",
+        "chatink_contacts",
+        "chatink_groups",
+        "chatink_post_upload",
+        "chatink_posts",
+        "chatink_communities",
+        "chatink_calls",
     }
     configured = {
         scope
