@@ -171,13 +171,18 @@ def _ensure_profile(db: Any, user: dict) -> dict:
     ref = db.collection("chatink_profiles").document(uid)
     snap = ref.get()
     if snap.exists:
-        return snap.to_dict() or {}
+        profile = snap.to_dict() or {}
+        if not profile.get("display_name_lower"):
+            profile["display_name_lower"] = str(profile.get("display_name") or "").lower()
+            ref.set({"display_name_lower": profile["display_name_lower"]}, merge=True)
+        return profile
     display_name = str(user.get("full_name") or user.get("name") or user.get("email") or "Utilisateur").strip()[:80]
     suffix = hashlib.sha256(uid.encode()).hexdigest()[:8]
     base = re.sub(r"[^a-z0-9_.]", "", display_name.lower().replace(" ", "_"))[:18] or "user"
     username = f"{base}_{suffix}"
     profile = {
         "uid": uid, "username": username, "display_name": display_name,
+        "display_name_lower": display_name.lower(),
         "email": str(user.get("email") or "")[:320],
         "crypt_id": str(user.get("crypt_id") or ""),
         "auth_source": str(user.get("auth_source") or "firebase"),
@@ -468,6 +473,7 @@ async def update_chatink_profile(
         "uid": uid,
         "username": username,
         "display_name": payload.display_name.strip(),
+        "display_name_lower": payload.display_name.strip().lower(),
         "bio": payload.bio.strip(),
         "about": payload.about.strip(),
         "location": payload.location.strip(),
@@ -521,12 +527,22 @@ async def search_chatink_users(
     query = q.strip().lower()
     if not 2 <= len(query) <= 30:
         raise HTTPException(status_code=422, detail="Saisissez au moins deux caractères.")
-    rows = db.collection("chatink_profiles").where("username", ">=", query).where("username", "<=", query + "\uf8ff").limit(20).stream()
-    results = []
-    for row in rows:
+    matches: dict[str, dict] = {}
+    username_rows = db.collection("chatink_profiles").where(
+        "username", ">=", query
+    ).where("username", "<=", query + "\uf8ff").limit(20).stream()
+    for row in username_rows:
         item = row.to_dict() or {}
         if item.get("uid") != user["uid"]:
-            results.append(_public_profile(item))
+            matches[str(item.get("uid") or row.id)] = item
+    name_rows = db.collection("chatink_profiles").where(
+        "display_name_lower", ">=", query
+    ).where("display_name_lower", "<=", query + "\uf8ff").limit(20).stream()
+    for row in name_rows:
+        item = row.to_dict() or {}
+        if item.get("uid") != user["uid"]:
+            matches[str(item.get("uid") or row.id)] = item
+    results = [_public_profile(item) for item in matches.values()][:20]
     return {"users": results}
 
 
