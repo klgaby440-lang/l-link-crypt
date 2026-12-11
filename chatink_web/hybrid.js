@@ -323,8 +323,47 @@ async function sendAppAiMessage(text){
   if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.detail||"L-Link a refusé la requête ("+response.status+").")}
   if(!response.body)throw new Error("Le serveur n’a pas renvoyé de flux de réponse.");
   const reader=response.body.getReader(),decoder=new TextDecoder();let full="";
-  while(true){const {value,done}=await reader.read();if(done)break;full+=decoder.decode(value,{stream:true});pending.textContent=full||"…";$("am").scrollTop=$("am").scrollHeight}
-  full+=decoder.decode();pending.textContent=full.trim()||"L-Link n’a renvoyé aucun texte.";
+  if(appAiMode==="work"){
+   let buffer="",finalEvent=null;const progress=[];
+   const renderWork=()=>{pending.textContent=progress.slice(-8).join("\\n")+(full?"\\n\\n"+full:"")||"L-Link Work prépare son plan…";$("am").scrollTop=$("am").scrollHeight};
+   const handleWorkEvent=event=>{
+    if(!event||typeof event!=="object")return;
+    if(event.type==="plan"){
+     const summary=String(event.summary||"");
+     const steps=Array.isArray(event.steps)?event.steps:[];
+     if(summary)progress.push("Plan : "+summary);
+     if(steps.length)progress.push(...steps.map(step=>typeof step==="string"?step:String(step.title||step.description||step.name||"Étape prévue")));
+     renderWork();return;
+    }
+    if(event.type==="model_start"){progress.push("Analyse · "+(event.detail||"L-Link examine la demande."));renderWork();return}
+    if(event.type==="model_done"){progress.push(event.detail||"Analyse terminée.");renderWork();return}
+    if(event.type==="tool_start"){progress.push("Action · "+(event.label||event.tool||"Outil"));renderWork();return}
+    if(event.type==="tool_result"){progress.push((event.status==="done"?"✓ ":event.status==="blocked"?"Bloqué · ":"Terminé avec remarque · ")+(event.label||event.tool||"Action")+(event.detail?" — "+event.detail:""));renderWork();return}
+    if(event.type==="document_progress"){progress.push("Document · "+(event.document?.title||event.document?.filename||"Mise à jour du document"));renderWork();return}
+    if(event.type==="final"){finalEvent=event;full=String(event.answer||"");pending.textContent=full||"Tâche terminée.";if(Array.isArray(event.artifacts)&&event.artifacts.length){const list=document.createElement("div");list.className="ci-hybrid-actions";for(const artifact of event.artifacts){if(!artifact.content_base64)continue;const link=document.createElement("a");link.className="ci-hybrid-btn";link.textContent="Télécharger "+(artifact.filename||"fichier");const bytes=Uint8Array.from(atob(artifact.content_base64),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:artifact.mime_type||"application/octet-stream"}));link.href=url;link.download=artifact.filename||"llink-artifact";list.appendChild(link)}pending.appendChild(list)}return}
+    if(event.type==="error"){throw new Error(event.message||"L’agent Work a rencontré une erreur.")}
+   };
+   while(true){
+    const {value,done}=await reader.read();
+    if(done)break;
+    buffer+=decoder.decode(value,{stream:true});
+    const frames=buffer.split("\\n\\n");buffer=frames.pop()||"";
+    for(const frame of frames){
+     const line=frame.split("\\n").find(x=>x.startsWith("data:"));
+     if(!line)continue;
+     const raw=line.slice(5).trim();if(!raw)continue;
+     try{handleWorkEvent(JSON.parse(raw))}catch(error){if(error instanceof Error&&error.message!=="Unexpected end of JSON input")throw error}
+    }
+   }
+   buffer+=decoder.decode();
+   if(buffer.trim().startsWith("data:")){
+    const raw=buffer.trim().slice(5).trim();if(raw)handleWorkEvent(JSON.parse(raw));
+   }
+   if(!finalEvent&&!full)throw new Error("Le flux Work s’est terminé sans réponse finale.");
+  }else{
+   while(true){const {value,done}=await reader.read();if(done)break;full+=decoder.decode(value,{stream:true});pending.textContent=full||"…";$("am").scrollTop=$("am").scrollHeight}
+   full+=decoder.decode();pending.textContent=full.trim()||"L-Link n’a renvoyé aucun texte.";
+  }
   appAiHistory.push({role:"user",text:message},{role:"assistant",text:pending.textContent});
   appAiHistory=appAiHistory.slice(-48);localStorage.setItem(appHistoryKey(),JSON.stringify(appAiHistory));
   loadAppCredits().catch(()=>{});
@@ -857,9 +896,10 @@ if(b.hasAttribute("data-hi-go-feed")){event.preventDefault();event.stopImmediate
 }catch(e){status(e.message);console.warn("Chat Ink hybrid",e)}},true);
 
 document.addEventListener("click",async event=>{
- const b=event.target.closest("[data-hi-google],[data-ci-user],[data-hi-map-result],[data-hi-memory-publish],[data-hi-memory-close],[data-studio-select],[data-studio-select-id],[data-studio-remove],[data-studio-trim-save],[data-studio-text-apply],[data-app-feed-tab],[data-app-like],[data-app-save],[data-app-comments],[data-app-share],[data-app-profile],[data-app-profile-post],[data-app-profile-close],[data-hi-place-open],[data-hi-place-result],[data-hi-place-use-location],[data-hi-place-memory],[data-hi-publish-file],[data-hi-place-back],[data-hi-map-location],#as,[data-q],[data-profile-save],[data-endorse],#addm,[data-ok],#mapSearchGo,[data-hi-report],[data-hi-delete-account]");
+ const b=event.target.closest("#hiAiMode,[data-hi-google],[data-ci-user],[data-hi-map-result],[data-hi-memory-publish],[data-hi-memory-close],[data-studio-select],[data-studio-select-id],[data-studio-remove],[data-studio-trim-save],[data-studio-text-apply],[data-stab],[data-itab],[data-studio-asset],[data-app-feed-tab],[data-app-like],[data-app-save],[data-app-comments],[data-app-share],[data-app-profile],[data-app-profile-post],[data-app-profile-close],[data-hi-place-open],[data-hi-place-result],[data-hi-place-use-location],[data-hi-place-memory],[data-hi-publish-file],[data-hi-place-back],[data-hi-map-location],#as,[data-q],[data-profile-save],[data-endorse],#addm,[data-ok],#mapSearchGo,[data-hi-report],[data-hi-delete-account]");
  if(!b)return;
  try{
+  if(b.id==="hiAiMode"){event.preventDefault();event.stopImmediatePropagation();appAiMode=appAiMode==="work"?"chat":"work";b.dataset.mode=appAiMode;b.textContent=appAiMode==="work"?"Work · Agent":"Chat";appNotify(appAiMode==="work"?"Mode Work activé : L-Link peut exécuter des tâches autorisées.":"Mode Chat activé.");return}
   if(b.hasAttribute("data-hi-google")){event.preventDefault();event.stopImmediatePropagation();await signInWithGoogle();return}
   if(b.dataset.appFeedTab){event.preventDefault();event.stopImmediatePropagation();appFeedTab=b.dataset.appFeedTab;appFeedKey="";await appRefreshFeed();return}
   if(b.dataset.appLike){event.preventDefault();event.stopImmediatePropagation();await appHandleLike(b);return}
@@ -879,6 +919,8 @@ document.addEventListener("click",async event=>{
   if(b.hasAttribute("data-studio-trim-save")){event.preventDefault();event.stopImmediatePropagation();studioTrimSave();return}
   if(b.hasAttribute("data-studio-text-apply")){event.preventDefault();event.stopImmediatePropagation();studioText=$("hiStudioTextEdit")?.value.trim()||"";studioRender();return}
   if(b.dataset.stab){event.preventDefault();event.stopImmediatePropagation();studioSwitchTab(b.dataset.stab);return}
+  if(b.dataset.itab){event.preventDefault();event.stopImmediatePropagation();const root=document.querySelector(".studio-app");root?.querySelectorAll("[data-itab]").forEach(x=>x.classList.toggle("on",x===b));if(b.dataset.itab==="edit")studioSwitchTab("media");else if(b.dataset.itab==="effects")window.chatInkStudioHandleAction("filter",b,event);else appNotify("Les transitions avancées nécessitent plusieurs clips vidéo. Ajoute d’abord plusieurs médias dans la timeline.");return}
+  if(b.dataset.studioAsset){event.preventDefault();event.stopImmediatePropagation();const input=$("studioFileInput");if(input){input.accept=b.dataset.studioAsset==="video"?"video/*":b.dataset.studioAsset==="audio"?"audio/*":"image/*";input.click()}return}
 
   if(b.hasAttribute("data-hi-place-use-location")){event.preventDefault();event.stopImmediatePropagation();await appUseCurrentLocation();return}
   if(b.hasAttribute("data-hi-place-memory")){event.preventDefault();event.stopImmediatePropagation();appOpenMemoryComposer();return}
