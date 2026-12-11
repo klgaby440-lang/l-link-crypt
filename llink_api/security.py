@@ -114,6 +114,32 @@ def _decode_manageink_sso_token(token: str, request: Request) -> dict:
     raise HTTPException(status_code=403, detail="Portée du ticket ManageInk non autorisée.")
 
 
+def _decode_chatink_local_token(token: str, request: Request) -> dict:
+    """Vérifie un compte autonome ChatInk, strictement limité aux routes ChatInk."""
+    secret = get_settings().chatink_auth_secret
+    if len(secret) < 32:
+        raise HTTPException(status_code=503, detail="Les comptes indépendants ChatInk ne sont pas configurés.")
+    try:
+        claims = jwt.decode(
+            token, secret, algorithms=["HS256"],
+            issuer="chatink-auth", audience="llink-api",
+            options={"require": ["sub", "uid", "email", "full_name", "scope", "iat", "nbf", "exp", "jti"]},
+        )
+    except jwt.PyJWTError:
+        raise HTTPException(status_code=401, detail="Session ChatInk invalide ou expirée.") from None
+    if (
+        not request.url.path.startswith("/api/chatink/")
+        or claims.get("scope") != "chatink:local"
+        or claims.get("uid") != claims.get("sub")
+        or not str(claims.get("uid") or "").startswith("chatink_local_")
+    ):
+        raise HTTPException(status_code=403, detail="Ce compte indépendant est limité à ChatInk.")
+    return {
+        "uid": str(claims["uid"]), "email": str(claims["email"]),
+        "full_name": str(claims["full_name"]), "auth_source": "chatink",
+    }
+
+
 def get_optional_user(
     request: Request,
     authorization: str | None = Header(default=None),
@@ -137,7 +163,16 @@ def get_optional_user(
         # A malformed bearer token is never downgraded to an anonymous session.
         return _decode_firebase_token(token_value)
     if algorithm == "HS256":
-        return _decode_manageink_sso_token(token_value, request)
+        try:
+            unverified = jwt.decode(token_value, options={"verify_signature": False, "verify_exp": False})
+        except jwt.PyJWTError:
+            raise HTTPException(status_code=401, detail="Jeton interne invalide.") from None
+        issuer = unverified.get("iss")
+        if issuer == "manageink-api":
+            return _decode_manageink_sso_token(token_value, request)
+        if issuer == "chatink-auth":
+            return _decode_chatink_local_token(token_value, request)
+        raise HTTPException(status_code=401, detail="Émetteur de jeton non autorisé.")
     if algorithm != "RS256":
         raise HTTPException(
             status_code=401,
