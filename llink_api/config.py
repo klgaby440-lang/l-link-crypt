@@ -94,6 +94,7 @@ class Settings:
     think_service_token: str
     think_sso_secret: str
     manageink_llink_sso_secret: str
+    chatink_auth_secret: str
 
 
 def get_settings() -> Settings:
@@ -146,4 +147,5 @@ def get_settings() -> Settings:
         think_service_token=os.getenv("THINK_SERVICE_TOKEN", "").strip(),
         think_sso_secret=os.getenv("THINK_SSO_SECRET", "").strip(),
         manageink_llink_sso_secret=os.getenv("MANAGEINK_LLINK_SSO_SECRET", "").strip(),
+        chatink_auth_secret=os.getenv("CHATINK_AUTH_SECRET", "").strip(),
     )
