@@ -211,3 +211,19 @@ def test_chatink_hybrid_uses_one_profile_mount_without_duplicate_profile_panels(
     assert "hiProfileExtra" not in source
     assert "hiProfilePhoto" not in source
     assert "function renderMyProfileEditor()" not in TestClient(app).get("/chatink/").text
+
+
+def test_chatink_public_profile_hides_expired_or_disabled_presence():
+    from datetime import datetime, timedelta, timezone
+    from llink_api.api.routes.chatink import _public_profile
+
+    assert _public_profile({"username":"alice","show_online":False,"online_until":datetime.now(timezone.utc)+timedelta(minutes=1)})["is_online"] is False
+    assert _public_profile({"username":"alice","show_online":True,"online_until":datetime.now(timezone.utc)-timedelta(minutes=1)})["is_online"] is False
+    assert _public_profile({"username":"alice","show_online":True,"online_until":datetime.now(timezone.utc)+timedelta(minutes=1)})["is_online"] is True
+
+
+def test_chatink_presence_and_saved_place_removal_routes_require_authentication():
+    client = TestClient(app)
+    assert client.post("/api/chatink/presence/ping").status_code == 401
+    assert client.post("/api/chatink/presence/offline").status_code == 401
+    assert client.delete("/api/chatink/places/place-id/save").status_code == 401
