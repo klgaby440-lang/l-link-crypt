@@ -198,6 +198,24 @@ def _cleanup_expired(db: Any) -> None:
                     bucket.blob(path).delete()
                 except Exception:
                     logger.info("Fichier temporaire déjà absent ou non supprimé : %s", item.id)
+            message_id = str(info.get("message_id") or "")
+            conversation_id = str(info.get("conversation_id") or "")
+            if message_id and conversation_id:
+                try:
+                    message_ref = db.collection("chatink_conversations").document(conversation_id).collection("messages").document(message_id)
+                    message_snap = message_ref.get()
+                    if message_snap.exists:
+                        message_data = message_snap.to_dict() or {}
+                        attachments = []
+                        for attachment in message_data.get("attachments") or []:
+                            current = dict(attachment)
+                            if current.get("id") == item.id:
+                                current["deleted"] = True
+                                current["expired_at"] = now
+                            attachments.append(current)
+                        message_ref.update({"attachments": attachments})
+                except Exception:
+                    logger.exception("Impossible de marquer une pièce jointe expirée dans le message.")
             item.reference.delete()
     except Exception:
         logger.exception("Nettoyage des pièces jointes ChatInk impossible.")
@@ -447,7 +465,7 @@ async def create_chatink_upload_session(
     _cleanup_expired(db)
     uid = _uid(user)
     _conversation_ref(db, payload.conversation_id, uid)
-    if not payload.content_type.lower().startswith(ALLOWED_MIME_PREFIXES):
+    if payload.content_type.lower() != "application/octet-stream" and not payload.content_type.lower().startswith(ALLOWED_MIME_PREFIXES):
         raise HTTPException(status_code=415, detail="Type de fichier non pris en charge.")
     origin = request.headers.get("origin") or None
     attachment_id = str(uuid.uuid4())
