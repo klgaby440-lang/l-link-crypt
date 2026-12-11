@@ -246,10 +246,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-setting],[
  const[a,v]=d.sx.split(':');
  if(a==='close')return close();
  if(a==='back'){sub='';return render()}
- if(a==='view'){if(v==='souv'){close();show('places');return}sub=v;return render()}
+ if(a==='view'){if(v==='souv'){close();show('places');return}if(v==='mem'){close();if(!window.chatInkManageMemories)return toast('Le gestionnaire de souvenirs n’est pas connecté.');window.chatInkManageMemories().catch(e=>toast(e.message));return}sub=v;return render()}
  if(a==='geo'){if(navigator.geolocation){navigator.geolocation.getCurrentPosition(pos=>{S.loc='sel';save();toast('Autorisation de localisation accordée. La position ne sera partagée qu’au moment où tu choisis un lieu.')},()=>toast('Autorisation refusée'))}else toast('Position indisponible');return}
  if(a==='rep'){const type=$('#sxReportType')?.value||'post',target=$('#sxReportTarget')?.value.trim()||'',details=$('#sxReportDetails')?.value.trim()||'';if(!target)return toast('Indique la cible du signalement.');if(!window.chatInkSubmitReport)return toast('Le service de signalement n’est pas connecté.');window.chatInkSubmitReport(type,target,RS[+v],details).then(()=>{S.reports.push({r:RS[+v],d:new Date().toLocaleDateString(S.lang)});save();close();toast('Signalement transmis à la modération.')}).catch(e=>toast(e.message));return}
  if(a==='del'){if($('#sxDel').value.trim()!=='SUPPRIMER')return;if(!window.chatInkRequestDeletion)return toast('Le service de suppression n’est pas connecté.');window.chatInkRequestDeletion().then(()=>{close();toast('Demande de suppression enregistrée. Le compte reste actif jusqu’à traitement de la demande.')}).catch(e=>toast(e.message));return}
+ if(a==='notif'&&v!=='off'&&'Notification' in window&&Notification.permission==='default'){Notification.requestPermission().then(permission=>{if(permission!=='granted')toast('Les notifications du navigateur restent désactivées.')})}
  if(a==='lang')S.lang=v;else if(a==='country')S.country=+v;
  else if(['theme','notif','priv','voice','loc','flt'].includes(a))S[a]=v;
  else if(['online','tfa','alert'].includes(a))S[a]=S[a]?0:1;
@@ -278,7 +279,7 @@ const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;
 let liveToken=localStorage.getItem(STORE_KEY)||sessionStorage.getItem(STORE_KEY)||"";
 if(liveToken){localStorage.setItem(STORE_KEY,liveToken);sessionStorage.removeItem(STORE_KEY)}
 let liveAuthType=sessionStorage.getItem("chatink-token-type")||"crypt";
-let currentProfile=null,currentConversation=null,currentPeerUsername="",pollHandle=null,messagePollHandle=null,searchDelay=null,selectedAvatar=null,avatarPreviewUrl=null,viewReturnPage="messages";
+let currentProfile=null,currentConversation=null,currentPeerUsername="",pollHandle=null,messagePollHandle=null,searchDelay=null,selectedAvatar=null,avatarPreviewUrl=null,viewReturnPage="messages",lastNotifiedMessageByConversation=new Map();
 let installPrompt=null;
 const headers=()=>({"Content-Type":"application/json","Authorization":"Bearer "+liveToken});
 async function api(path,options={}){
@@ -389,8 +390,22 @@ async function loadMessages(){
  if(!currentConversation)return;
  const data=await api("/api/chatink/conversations/"+currentConversation+"/messages?limit=100"),host=$("ciMessages");
  if(!host)return;
+ const messages=data.messages||[];
+ const previousId=lastNotifiedMessageByConversation.get(currentConversation);
+ if(previousId){
+  const priorIndex=messages.findIndex(msg=>msg.id===previousId);
+  if(priorIndex>=0&&document.visibilityState==="hidden"&&"Notification" in window&&Notification.permission==="granted"){
+   let prefs={};try{prefs=JSON.parse(localStorage.getItem("chatink-settings")||"{}")}catch(_){}
+   if((prefs.notif||"all")!=="off"){
+    const incoming=messages.slice(priorIndex+1).filter(msg=>msg.sender_uid!==currentProfile?.uid);
+    const newest=incoming[incoming.length-1];
+    if(newest)new Notification(newest.sender_name||"Nouveau message Chat Ink",{body:String(newest.text||"T’a envoyé une pièce jointe.").slice(0,140),icon:"./icons/chatink.svg",tag:"chatink-message-"+currentConversation});
+   }
+  }
+ }
+ if(messages.length)lastNotifiedMessageByConversation.set(currentConversation,messages[messages.length-1].id||null);
  host.innerHTML="";
- for(const msg of data.messages||[]){
+ for(const msg of messages){
   const box=document.createElement("div");box.className="b"+(msg.sender_uid===currentProfile.uid?" me":"");
   if(msg.text){const content=document.createElement("span");content.className="t";content.textContent=msg.text;box.appendChild(content)}
   for(const file of msg.attachments||[]){
