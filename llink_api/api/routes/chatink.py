@@ -197,7 +197,11 @@ def _ensure_profile(db: Any, user: dict) -> dict:
 def _profile_avatar_url(profile: dict) -> str | None:
     path = str(profile.get("avatar_path") or "")
     uid = str(profile.get("uid") or "")
-    if not uid or not path.startswith(f"chatink-profile/{uid}/"):
+    if (
+        not uid
+        or not path.startswith(f"chatink-profile/{uid}/")
+        or not get_settings().firebase_storage_bucket
+    ):
         return None
     try:
         return _bucket().blob(path).generate_signed_url(
