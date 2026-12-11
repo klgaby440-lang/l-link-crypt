@@ -232,3 +232,14 @@ def test_chatink_presence_and_saved_place_removal_routes_require_authentication(
 def test_chatink_place_remove_route_requires_authentication():
     client = TestClient(app)
     assert client.delete("/api/chatink/places/test-place/save").status_code == 401
+
+
+def test_chatink_post_content_rating_is_validated_and_exposed():
+    from llink_api.api.routes.chatink_social import PostCreate
+
+    assert PostCreate(caption="Normal").content_rating == "normal"
+    assert PostCreate(caption="Avertissement", content_rating="sensitive").content_rating == "sensitive"
+    import pytest
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError):
+        PostCreate(caption="Bad", content_rating="unrated")
