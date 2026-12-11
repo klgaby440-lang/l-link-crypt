@@ -3,7 +3,7 @@
 "use strict";
 const API="https://llink-usz9.onrender.com";
 const $=id=>document.getElementById(id);
-const token=()=>sessionStorage.getItem("chatink-crypt-token")||"";
+const token=()=>localStorage.getItem("chatink-crypt-token")||sessionStorage.getItem("chatink-crypt-token")||"";
 async function accessToken(){return token();}
 function showAuthError(message){
  const error=$("ciAuthError");if(error)error.textContent=message;
@@ -125,7 +125,7 @@ async function acceptIncoming(){if(!call?.incoming)return;const peer=await getPe
 async function endCall(state="ended",send=true){const current=call;if(send&&current){try{await api("/api/chatink/calls/"+current.id+"/state",json("POST",{state}))}catch(e){console.warn(e)}}if(callPoll)clearInterval(callPoll);callPoll=null;if(pc){pc.close();pc=null}if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null}call=null;lastSignal=0;pendingIce=[];if($("hiCallOverlay"))$("hiCallOverlay").classList.remove("open")}
 async function pollIncoming(){if(!token()||call)return;try{const d=await api("/api/chatink/calls/active"),incoming=(d.calls||[]).find(c=>c.caller_uid!==me?.uid&&c.state==="ringing"&&c.id!==lastIncoming);if(!incoming)return;lastIncoming=incoming.id;call={id:incoming.id,mode:incoming.mode,incoming:true};lastSignal=0;showCall("Appel "+(incoming.mode==="video"?"vidéo entrant":"audio entrant"),true);await processSignals();startSignalPolling()}catch(e){console.debug("Incoming call",e)}}
 function mountCallButtons(){const page=document.querySelector(".ci-chat-page:not(.ci-hybrid-group-chat)");if(!page||page.querySelector("[data-hi-call]"))return;const id=page.dataset.ciConversation;if(!id)return;const head=page.querySelector(".r");if(!head)return;const actions=document.createElement("div");actions.className="ci-hybrid-actions";actions.style.margin="0";actions.innerHTML='<button data-hi-call="audio" data-conversation="'+esc(id)+'" aria-label="Appel audio">☎</button><button data-hi-call="video" data-conversation="'+esc(id)+'" aria-label="Appel vidéo">▣</button>';head.appendChild(actions)}
-async function initAuth(){if(authLoaded||!token())return;authLoaded=true;try{const d=await api("/api/chatink/profile");me=d.profile;try{window.chatInkCryptAccount=JSON.parse(sessionStorage.getItem("chatink-crypt-account")||"null")||{uid:me?.uid,email:me?.email,crypt_id:me?.crypt_id,full_name:me?.display_name};}catch(_){window.chatInkCryptAccount={uid:me?.uid,email:me?.email,crypt_id:me?.crypt_id,full_name:me?.display_name};}setInterval(pollIncoming,15000);const aiHost=$("am");if(aiHost)aiHost.dataset.appMounted="";appMountLlink();appMountProfile().catch(()=>{});appMountFeed().catch(()=>{});appMountPlaces().catch(()=>{});appMountMap().catch(()=>{})}catch(e){authLoaded=false;console.warn("Chat Ink profile",e)}}
+async function initAuth(){if(authLoaded||!token())return;authLoaded=true;try{const d=await api("/api/chatink/profile");me=d.profile;try{window.chatInkCryptAccount=JSON.parse(localStorage.getItem("chatink-crypt-account")||sessionStorage.getItem("chatink-crypt-account")||"null")||{uid:me?.uid,email:me?.email,crypt_id:me?.crypt_id,full_name:me?.display_name};}catch(_){window.chatInkCryptAccount={uid:me?.uid,email:me?.email,crypt_id:me?.crypt_id,full_name:me?.display_name};}setInterval(pollIncoming,15000);const aiHost=$("am");if(aiHost)aiHost.dataset.appMounted="";appMountLlink();appMountProfile().catch(()=>{});appMountFeed().catch(()=>{});appMountPlaces().catch(()=>{});appMountMap().catch(()=>{})}catch(e){authLoaded=false;console.warn("Chat Ink profile",e)}}
 /* Application-wide integration: real feeds, settings, profile, and L-Link. */
 let appFeedRows=[],appFeedBusy=false,appFeedKey="",appFeedTab="pour",appAiHistory=[],appAiBusy=false,appAiLevel="velora",appAiMode="chat";
 let appSettings=null,appSettingsBusy=false,appSelectedPlace=null,appPlaces=[],appPlaceSearchTimer=null,appMapMarkers=[],appMapReady=null,appMapPending=false;
@@ -697,9 +697,7 @@ async function appRequestDeletion(){
  appNotify(result.message||"Demande enregistrée.");return result;
 }
 async function appSignOut(){
- sessionStorage.removeItem("chatink-crypt-token");
- sessionStorage.removeItem("chatink-token-type");
- sessionStorage.removeItem("chatink-crypt-account");
+ for(const key of ["chatink-crypt-token","chatink-token-type","chatink-crypt-account","chatink-session-expires-at"]){localStorage.removeItem(key);sessionStorage.removeItem(key)}
  window.chatInkCryptAccount=null;
  location.reload();
 }
@@ -707,37 +705,102 @@ window.chatInkSubmitReport=appSubmitReport;
 window.chatInkRequestDeletion=appRequestDeletion;
 window.chatInkSignOut=appSignOut;
 window.chatInkRefreshSession=async()=>{await api("/api/chatink/profile");appNotify("Session CRYPT vérifiée.");return true};
+let appSettingsWriteQueue=Promise.resolve();
 window.addEventListener("chatink-settings-saved",event=>{
  const values=event.detail||{};
  if(!token())return;
- const allowed=["lang","country","theme","notif","priv","online","voice","loc","flt","blocked"];
+ const allowed=["lang","country","theme","notif","priv","online","voice","loc","flt","blocked","alert"];
  const settings={};for(const key of allowed)if(values[key]!==undefined)settings[key]=values[key];
- appSettingsBusy=true;
- api("/api/chatink/settings",{method:"PUT",body:JSON.stringify(settings)})
-  .then(result=>{appSettings=result.settings||settings})
-  .catch(error=>{console.warn("Chat Ink settings save",error);appNotify("Synchronisation des paramètres impossible : "+error.message)})
-  .finally(()=>{appSettingsBusy=false});
+ appSettingsWriteQueue=appSettingsWriteQueue.catch(()=>{}).then(async()=>{
+  const result=await api("/api/chatink/settings",{method:"PUT",body:JSON.stringify(settings)});
+  appSettings=result.settings||settings;
+ }).catch(error=>{
+  console.warn("Chat Ink settings save",error);
+  appNotify("Les paramètres n’ont pas pu être synchronisés : "+error.message);
+ });
 });
 const appProfileAvatarUpload=async file=>{
- if(!file||!file.type.match(/^image\/(jpeg|png|webp)$/))throw new Error("Choisis une photo JPG, PNG ou WebP.");
+ if(!file||!/^image\\/(jpeg|png|webp)$/.test(file.type))throw new Error("Choisis une photo JPG, PNG ou WebP.");
  if(file.size>5_000_000)throw new Error("La photo de profil doit faire 5 Mo maximum.");
  const session=await api("/api/chatink/profile/avatar-upload-session",json("POST",{filename:file.name,content_type:file.type,size:file.size}));
  const response=await fetch(session.upload_url,{method:"PUT",headers:{"Content-Range":"bytes 0-"+(file.size-1)+"/"+file.size,"Content-Type":file.type},body:file});
  if(!response.ok)throw new Error("Envoi de la photo impossible ("+response.status+"). Vérifie Firebase Storage.");
  return session.storage_path;
 };
-async function appUpdateProfile(){
- const name=$("profName")?.value.trim()||me?.display_name||"Utilisateur";
- const bio=$("profBio")?.value.trim()||"";
- if(!me)throw new Error("Connecte-toi avec CRYPT.");
- const username=$("profUsername")?.value.trim().toLowerCase()||me.username;
- if(!/^[a-z0-9_.]{3,30}$/.test(username))throw new Error("Le nom d’utilisateur doit contenir 3 à 30 lettres, chiffres, points ou tirets bas.");
- const selected=[...document.querySelectorAll("[data-lang].on")].map(x=>x.dataset.lang);
- const body={username,display_name:name,bio,about:$("profAbout")?.value.trim()||me.about||"",location:$("profLocation")?.value.trim()||me.location||"",website:$("profWebsite")?.value.trim()||me.website||"",languages:selected};
- await api("/api/chatink/profile",{method:"PUT",body:JSON.stringify(body)});
- me={...me,username,display_name:name,bio,languages:selected};appNotify("Profil enregistré dans ton compte Chat Ink lié à CRYPT.");return me;
+function appSetProfileAvatar(url){
+ const box=$("profAvatarPreview");if(!box)return;
+ if(url){box.style.backgroundImage='url("'+String(url).replace(/["\\\\]/g,"")+'")';box.style.backgroundSize="cover";box.style.backgroundPosition="center";box.textContent=""}
+ else{box.style.backgroundImage="";box.textContent=(me?.display_name||"").slice(0,1).toUpperCase()}
 }
-
+function appFillProfileForm(){
+ if(!me)return;
+ const values={profUsername:me.username||"",profName:me.display_name||"",profBio:me.bio||"",profAbout:me.about||"",profLocation:me.location||"",profWebsite:me.website||""};
+ for(const [id,value] of Object.entries(values)){const field=$(id);if(field)field.value=value}
+ const aliases={"Français":"fr","English":"en","Español":"es","العربية":"ar","Kiswahili":"sw"};
+ const languages=(me.languages||[]).map(x=>aliases[x]||x);
+ document.querySelectorAll(".ci-profile-form [data-lang]").forEach(button=>button.classList.toggle("on",languages.includes(button.dataset.lang)));
+ appSetProfileAvatar(me.avatar_url);
+ const stats=document.querySelectorAll(".profile-cover .stat b");
+ if(stats[0])stats[0].textContent=String(me.followers_count||0);
+ if(stats[1])stats[1].textContent=String(me.following_count||0);
+ if(stats[2])stats[2].textContent=String(me.posts_count||0);
+}
+async function appUpdateProfile(){
+ if(!me)throw new Error("Connecte-toi avec CRYPT.");
+ const username=$("profUsername")?.value.trim().toLowerCase()||"";
+ const displayName=$("profName")?.value.trim()||"";
+ if(!/^[a-z0-9_.]{3,30}$/.test(username))throw new Error("Le nom d’utilisateur doit contenir 3 à 30 lettres, chiffres, points ou tirets bas.");
+ if(!displayName)throw new Error("Saisis ton nom affiché.");
+ const languages=[...document.querySelectorAll(".ci-profile-form [data-lang].on")].map(x=>x.dataset.lang);
+ const body={username,display_name:displayName,bio:$("profBio")?.value.trim()||"",about:$("profAbout")?.value.trim()||"",location:$("profLocation")?.value.trim()||"",website:$("profWebsite")?.value.trim()||"",languages};
+ const saveButton=document.querySelector("[data-profile-save]"),status=$("profStatus");
+ if(saveButton)saveButton.disabled=true;
+ if(status)status.textContent="Enregistrement du profil…";
+ try{
+  const result=await api("/api/chatink/profile",{method:"PUT",body:JSON.stringify(body)});
+  me=result.profile||{...me,...body};
+  const photo=$("profAvatarFile")?.files?.[0];
+  if(photo){
+   try{
+    const path=await appProfileAvatarUpload(photo);
+    const updated=await api("/api/chatink/profile",{method:"PUT",body:JSON.stringify({...body,avatar_path:path})});
+    me=updated.profile||me;$("profAvatarFile").value="";
+   }catch(error){appNotify("Profil enregistré, mais la photo n’a pas été modifiée : "+error.message)}
+  }
+  const latest=await api("/api/chatink/profile");me=latest.profile||me;
+  appFillProfileForm();
+  if(status)status.textContent="Profil enregistré.";
+  appNotify("Ton profil a été enregistré.");
+  return me;
+ }finally{if(saveButton)saveButton.disabled=false}
+}
+async function appMountProfile(){
+ if(($("pageTitle")?.textContent||"").trim()!=="Profil")return;
+ const root=$("v"),cover=root?.querySelector(".profile-cover");
+ if(!root||!cover)return;
+ if(!token()){
+  const wrap=root.querySelector(".wrap");
+  if(wrap&&!wrap.querySelector(".ci-profile-login")){const card=document.createElement("div");card.className="ci-profile-login";card.innerHTML=appNeedLogin();wrap.prepend(card)}
+  return;
+ }
+ if(cover.dataset.chatInkProfileLoaded==="yes")return;
+ cover.dataset.chatInkProfileLoaded="yes";
+ try{
+  const result=await api("/api/chatink/profile");me=result.profile||me;
+  root.querySelector(".ci-profile-login")?.remove();
+  appFillProfileForm();
+  const grid=$("profPosts");
+  if(grid){
+   const response=await api("/api/chatink/users/"+encodeURIComponent(me.username)+"/posts"),posts=response.posts||[];
+   grid.innerHTML=posts.map(post=>{
+    const media=post.media?.find(item=>item.url);
+    if(media&&String(media.content_type||"").startsWith("video/"))return '<button type="button" data-app-profile-post="'+esc(post.id)+'"><video src="'+esc(media.url)+'" muted playsinline preload="metadata"></video></button>';
+    if(media)return '<button type="button" data-app-profile-post="'+esc(post.id)+'"><img src="'+esc(media.url)+'" alt="" loading="lazy"></button>';
+    return '<button type="button" data-app-profile-post="'+esc(post.id)+'"><span>'+esc((post.caption||"").slice(0,90))+'</span></button>';
+   }).join("")||'<div class="ci-empty">Aucune publication pour le moment.</div>';
+  }
+ }catch(error){cover.dataset.chatInkProfileLoaded="no";appNotify("Chargement du profil impossible : "+error.message)}
+}
 async function appOpenPublicProfile(username){
  const profileData=await api("/api/chatink/users/"+encodeURIComponent(username)),p=profileData.profile||{};
  const postsData=await api("/api/chatink/users/"+encodeURIComponent(username)+"/posts"),posts=postsData.posts||[];
@@ -777,28 +840,25 @@ async function appSyncSettingsToServer(){
  catch(error){console.warn("Chat Ink settings sync",error);appNotify("Réglages non synchronisés : "+error.message)}
  finally{appSettingsBusy=false}
 }
-async function appLoadSettings(){
- if(!token()||appSettings)return;
+async function appLoadSettings(force=false){
+ if(!token()||(appSettings&&!force))return;
  try{
-  const d=await api("/api/chatink/settings");
+  const result=await api("/api/chatink/settings");
   const local=JSON.parse(localStorage.getItem("chatink-settings")||"{}");
-  if(d.configured){appSettings=d.settings||{}}
+  const remote=result.settings||{};
+  let merged;
+  if(result.configured)merged={...local,...remote};
   else if(Object.keys(local).length){
-   appSettings={...local};
-   const synced=await api("/api/chatink/settings",{method:"PUT",body:JSON.stringify(local)});
-   appSettings=synced.settings||local;
-  }else appSettings=d.settings||{};
-  const merged=d.configured?{...local,...appSettings}: {...(appSettings||{})};
-  const encoded=JSON.stringify(merged);
-  if(encoded!==JSON.stringify(local)){
-   localStorage.setItem("chatink-settings",encoded);
-   localStorage.setItem("chatink-theme",merged.theme||"dark");
-   const hash=btoa(unescape(encodeURIComponent(encoded))).slice(0,100);
-   if(sessionStorage.getItem("chatink-settings-hydrated")!==hash){sessionStorage.setItem("chatink-settings-hydrated",hash);location.reload();return}
-  }
-  if(merged.theme){document.documentElement.dataset.theme=merged.theme;document.documentElement.dataset.eff=merged.theme==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):merged.theme}
-  if(merged.notif)document.documentElement.dataset.notif=merged.notif;
- }catch(error){console.warn("Chat Ink settings",error)}
+   const allowed=["lang","country","theme","notif","priv","online","voice","loc","flt","blocked","alert"];
+   const payload={};for(const key of allowed)if(local[key]!==undefined)payload[key]=local[key];
+   const saved=await api("/api/chatink/settings",{method:"PUT",body:JSON.stringify(payload)});
+   merged={...(saved.settings||remote),...local};
+  }else merged=remote;
+  appSettings=merged;
+  localStorage.setItem("chatink-settings",JSON.stringify(merged));
+  localStorage.setItem("chatink-theme",merged.theme||"dark");
+  window.dispatchEvent(new CustomEvent("chatink-settings-loaded",{detail:merged}));
+ }catch(error){console.warn("Chat Ink settings",error);appNotify("Chargement des paramètres impossible : "+error.message)}
 }
 function mount(){appWatchPublishModal();mountTabs();if(document.querySelector(".ci-profile-page"))augmentProfile().catch(()=>{});if(document.querySelector(".top.home-head"))homeFeed().catch(()=>{});mountCallButtons();appMountStudio();appMountPlaces().catch(()=>{});appMountMap().catch(()=>{});appMountFeed().catch(()=>{});appMountLlink();appMountProfile().catch(()=>{});if(token()){initAuth();appLoadSettings().catch(()=>{})}}
 const observer=new MutationObserver(mount);const root=$("v");if(root)observer.observe(root,{childList:true,subtree:true});observer.observe(document.body,{childList:true});mount();
@@ -825,10 +885,11 @@ if(b.hasAttribute("data-hi-go-feed")){event.preventDefault();event.stopImmediate
 }catch(e){status(e.message);console.warn("Chat Ink hybrid",e)}},true);
 
 document.addEventListener("click",async event=>{
- const b=event.target.closest("#hiAiMode,[data-ci-user],[data-hi-map-result],[data-hi-places-map],[data-hi-memory-publish],[data-hi-memory-close],[data-studio-select],[data-studio-select-id],[data-studio-remove],[data-studio-trim-save],[data-studio-text-apply],[data-stab],[data-itab],[data-studio-asset],[data-app-feed-tab],[data-app-like],[data-app-save],[data-app-comments],[data-app-share],[data-app-profile],[data-app-profile-post],[data-app-profile-close],[data-hi-place-open],[data-hi-place-result],[data-hi-place-use-location],[data-hi-place-memory],[data-hi-publish-file],[data-hi-place-back],[data-hi-map-location],#as,[data-q],[data-profile-save],[data-endorse],#addm,[data-ok],#mapSearchGo,[data-hi-report],[data-hi-delete-account]");
+ const b=event.target.closest("#hiAiMode,[data-lang],[data-ci-user],[data-hi-map-result],[data-hi-places-map],[data-hi-memory-publish],[data-hi-memory-close],[data-studio-select],[data-studio-select-id],[data-studio-remove],[data-studio-trim-save],[data-studio-text-apply],[data-stab],[data-itab],[data-studio-asset],[data-app-feed-tab],[data-app-like],[data-app-save],[data-app-comments],[data-app-share],[data-app-profile],[data-app-profile-post],[data-app-profile-close],[data-hi-place-open],[data-hi-place-result],[data-hi-place-use-location],[data-hi-place-memory],[data-hi-publish-file],[data-hi-place-back],[data-hi-map-location],#as,[data-q],[data-profile-save],[data-endorse],#addm,[data-ok],#mapSearchGo,[data-hi-report],[data-hi-delete-account]");
  if(!b)return;
  try{
   if(b.id==="hiAiMode"){event.preventDefault();event.stopImmediatePropagation();appAiMode=appAiMode==="work"?"chat":"work";b.dataset.mode=appAiMode;b.textContent=appAiMode==="work"?"Work · Agent":"Chat";appNotify(appAiMode==="work"?"Mode Work activé : L-Link peut exécuter des tâches autorisées.":"Mode Chat activé.");return}
+  if(b.hasAttribute("data-lang")&&b.closest(".ci-profile-form")){event.preventDefault();event.stopImmediatePropagation();b.classList.toggle("on");return}
   if(b.dataset.appFeedTab){event.preventDefault();event.stopImmediatePropagation();appFeedTab=b.dataset.appFeedTab;appFeedKey="";await appRefreshFeed();return}
   if(b.dataset.appLike){event.preventDefault();event.stopImmediatePropagation();await appHandleLike(b);return}
   if(b.dataset.appSave){event.preventDefault();event.stopImmediatePropagation();await appHandleSave(b);return}
@@ -858,7 +919,7 @@ document.addEventListener("click",async event=>{
   if(b.hasAttribute("data-hi-map-location")){event.preventDefault();event.stopImmediatePropagation();await appMapCurrentLocation();return}
   if(b.id==="as"){event.preventDefault();event.stopImmediatePropagation();const input=$("ai"),value=input?.value||"";if(value.trim()){input.value="";await sendAppAiMessage(value)}return}
   if(b.dataset.q!==undefined){event.preventDefault();event.stopImmediatePropagation();const prompts=["Résume les publications récentes et les sujets importants de ma communauté.","Aide-moi à rédiger une publication claire et intéressante.","Traduis le texte suivant en français et explique les expressions importantes : ","Quels lieux intéressants puis-je découvrir près de moi ?"];await sendAppAiMessage(prompts[Number(b.dataset.q)]||"Aide-moi avec Chat Ink.");return}
-  if(b.hasAttribute("data-profile-save")){event.preventDefault();event.stopImmediatePropagation();b.disabled=true;try{await appUpdateProfile()}catch(error){appNotify(error.message)}finally{b.disabled=false}return}
+  if(b.hasAttribute("data-profile-save")){event.preventDefault();event.stopImmediatePropagation();try{await appUpdateProfile()}catch(error){appNotify(error.message)}return}
   if(b.hasAttribute("data-endorse")){event.preventDefault();event.stopImmediatePropagation();if(!me?.username)throw new Error("Connecte-toi pour recommander un profil.");const d=await api("/api/chatink/users/"+encodeURIComponent(me.username)+"/endorsements",{method:"POST"});b.textContent="Recommandation enregistrée · "+d.count;b.disabled=true;return}
   if(b.id==="addm"){event.preventDefault();event.stopImmediatePropagation();if(!appSelectedPlace)throw new Error("Choisis d’abord un lieu enregistré.");appOpenMemoryComposer();return}
   if(b.hasAttribute("data-ok")&&document.querySelector("#sh .edh b")?.textContent?.includes("Nouveau souvenir")){event.preventDefault();event.stopImmediatePropagation();await appPublishFromSheet();return}
