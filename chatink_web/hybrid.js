@@ -4,70 +4,7 @@
 const API="https://llink-usz9.onrender.com";
 const $=id=>document.getElementById(id);
 const token=()=>sessionStorage.getItem("chatink-crypt-token")||"";
-let firebaseAuth=null,firebaseUser=null,firebaseProvider=null,firebaseInit=null;
-async function ensureFirebaseAuth(){
- if(firebaseInit)return firebaseInit;
- firebaseInit=(async()=>{
-  const [appSdk,authSdk]=await Promise.all([
-   import("https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js"),
-   import("https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js")
-  ]);
-  const config={apiKey:"AIzaSyDJPf1206nZjpw58OOnCpX4Gq9YFFQ0nUU",authDomain:"llink-ee40e.firebaseapp.com",projectId:"llink-ee40e"};
-  // Reuse the exact Firebase Auth instance initialized by Llink on this page.
-  // Only fall back to the same Firebase project if the host application did not expose it.
-  let hostAuth=window.auth||null;
-  const isChatInkOrigin=location.pathname.startsWith("/chatink");
-  if(!hostAuth&&!isChatInkOrigin){
-   for(let attempt=0;attempt<80&&!hostAuth;attempt++){
-    await new Promise(resolve=>setTimeout(resolve,100));
-    hostAuth=window.auth||null;
-   }
-  }
-  const existing=appSdk.getApps().find(app=>app.options.projectId===config.projectId);
-  const app=existing||(appSdk.getApps().length===0?appSdk.initializeApp(config):appSdk.initializeApp(config,"llink-ee40e-chatink"));
-  firebaseAuth=hostAuth||authSdk.getAuth(app);
-  if(!window.auth)window.auth=firebaseAuth;
-  firebaseProvider=new authSdk.GoogleAuthProvider();
-  if(!hostAuth)await authSdk.setPersistence(firebaseAuth,authSdk.browserLocalPersistence);
-  authSdk.onAuthStateChanged(firebaseAuth,async user=>{
-   firebaseUser=user||null;
-   if(user){
-    const previousType=sessionStorage.getItem("chatink-token-type");
-    try{
-     const idToken=await user.getIdToken();
-     sessionStorage.setItem("chatink-crypt-token",idToken);
-     sessionStorage.setItem("chatink-token-type","firebase");
-     if(previousType!=="firebase"){location.reload();return;}
-    }catch(error){console.warn("Chat Ink Firebase token",error)}
-   }else if(sessionStorage.getItem("chatink-token-type")==="firebase"){
-    sessionStorage.removeItem("chatink-crypt-token");
-    sessionStorage.removeItem("chatink-token-type");
-    currentProfile=null;me=null;appSettings=null;authLoaded=false;
-    location.reload();
-   }
-  });
-  return {app,auth:firebaseAuth,sdk:authSdk};
- })();
- return firebaseInit;
-}
-async function accessToken(){
- if(sessionStorage.getItem("chatink-token-type")==="local")return token();
- try{
-  if(firebaseAuth&&firebaseUser){const fresh=await firebaseUser.getIdToken();sessionStorage.setItem("chatink-crypt-token",fresh);return fresh}
-  await ensureFirebaseAuth();
-  if(firebaseAuth?.currentUser){firebaseUser=firebaseAuth.currentUser;const fresh=await firebaseUser.getIdToken();sessionStorage.setItem("chatink-crypt-token",fresh);sessionStorage.setItem("chatink-token-type","firebase");return fresh}
- }catch(error){console.warn("Chat Ink Google Auth",error)}
- return token();
-}
-async function signInWithGoogle(){
- const {auth,sdk}=await ensureFirebaseAuth();
- const credential=auth.currentUser?{user:auth.currentUser}:await sdk.signInWithPopup(auth,firebaseProvider);
- firebaseUser=credential.user;
- const idToken=await credential.user.getIdToken(true);
- sessionStorage.setItem("chatink-crypt-token",idToken);
- sessionStorage.setItem("chatink-token-type","firebase");
- location.reload();
-}
+async function accessToken(){return token();}
 function showAuthError(message){
  const error=$("ciAuthError");if(error)error.textContent=message;
  else status(message);
@@ -109,7 +46,7 @@ const css=[
 "@media(max-width:600px){.ci-hybrid-tabs{margin:0 -3px}.ci-call-videos{grid-template-columns:1fr}.ci-call-videos video{max-height:190px}}"
 ].join("\n");
 const style=document.createElement("style");style.id="chatink-hybrid-style";style.textContent=css+"\n.ci-studio-media{width:100%;display:grid;gap:4px;text-align:left;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card2);color:var(--ink)}.ci-studio-media small{color:var(--mut)}.ci-studio-media.active,.ci-studio-timeline-clip.active{outline:2px solid #5c7cfa}.ci-studio-timeline-clip{max-width:190px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--card);color:var(--ink)}.ci-studio-overlay{position:absolute;z-index:2;left:5%;right:5%;bottom:7%;padding:10px;text-align:center;color:#fff;font-weight:800;text-shadow:0 2px 8px #000;background:#0005;border-radius:10px;pointer-events:none}.studio-canvas{position:relative}.ci-map-marker{width:30px;height:30px;border:0;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#6557d9;color:#fff;font-size:17px;box-shadow:0 2px 8px #0005}.ci-map-marker::first-letter{transform:rotate(45deg)}.ci-app-author{border:0;background:none;color:var(--ink);font-weight:700;padding:0}.ci-app-caption{white-space:pre-wrap;overflow-wrap:anywhere}";document.head.appendChild(style);
-async function api(path,options={}){const authToken=await accessToken();if(!authToken)throw new Error("Connecte-toi avec ton compte Google depuis la rubrique Messages.");const response=await fetch(API+path,{...options,headers:{...headers(authToken),...(options.headers||{})},cache:"no-store"});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||"Action Chat Ink impossible.");return data}
+async function api(path,options={}){const authToken=await accessToken();if(!authToken)throw new Error("Connecte-toi avec ton compte CRYPT depuis la rubrique Messages.");const response=await fetch(API+path,{...options,headers:{...headers(authToken),...(options.headers||{})},cache:"no-store"});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||"Action Chat Ink impossible.");return data}
 const json=(method,body)=>({method,body:JSON.stringify(body)});
 function status(message){const el=$("ciStatus")||$("hiGroupStatus");if(el)el.textContent=message||"";else if(message)console.warn(message)}
 function avatar(url,name){return url?'<span class="ci-avatar"><img src="'+esc(url)+'" alt=""></span>':'<span class="ci-avatar">'+esc((name||"?").slice(0,1).toUpperCase())+'</span>'}
@@ -188,24 +125,13 @@ async function acceptIncoming(){if(!call?.incoming)return;const peer=await getPe
 async function endCall(state="ended",send=true){const current=call;if(send&&current){try{await api("/api/chatink/calls/"+current.id+"/state",json("POST",{state}))}catch(e){console.warn(e)}}if(callPoll)clearInterval(callPoll);callPoll=null;if(pc){pc.close();pc=null}if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null}call=null;lastSignal=0;pendingIce=[];if($("hiCallOverlay"))$("hiCallOverlay").classList.remove("open")}
 async function pollIncoming(){if(!token()||call)return;try{const d=await api("/api/chatink/calls/active"),incoming=(d.calls||[]).find(c=>c.caller_uid!==me?.uid&&c.state==="ringing"&&c.id!==lastIncoming);if(!incoming)return;lastIncoming=incoming.id;call={id:incoming.id,mode:incoming.mode,incoming:true};lastSignal=0;showCall("Appel "+(incoming.mode==="video"?"vidéo entrant":"audio entrant"),true);await processSignals();startSignalPolling()}catch(e){console.debug("Incoming call",e)}}
 function mountCallButtons(){const page=document.querySelector(".ci-chat-page:not(.ci-hybrid-group-chat)");if(!page||page.querySelector("[data-hi-call]"))return;const id=page.dataset.ciConversation;if(!id)return;const head=page.querySelector(".r");if(!head)return;const actions=document.createElement("div");actions.className="ci-hybrid-actions";actions.style.margin="0";actions.innerHTML='<button data-hi-call="audio" data-conversation="'+esc(id)+'" aria-label="Appel audio">☎</button><button data-hi-call="video" data-conversation="'+esc(id)+'" aria-label="Appel vidéo">▣</button>';head.appendChild(actions)}
-async function initAuth(){if(authLoaded||!token())return;authLoaded=true;try{const d=await api("/api/chatink/profile");me=d.profile;setInterval(pollIncoming,15000);const aiHost=$("am");if(aiHost)aiHost.dataset.appMounted="";appMountLlink();appMountProfile().catch(()=>{});appMountFeed().catch(()=>{});appMountPlaces().catch(()=>{});appMountMap().catch(()=>{})}catch(e){authLoaded=false;console.warn("Chat Ink profile",e)}}
-function ensureGoogleButton(){
- const host=document.querySelector(".ci-messages-page .ci-panel");
- if(!host||token()||host.querySelector("#ciGoogleLogin"))return;
- const button=document.createElement("button");
- button.id="ciGoogleLogin";button.className="ci-action ci-secondary";button.type="button";
- button.style.cssText="width:100%;display:flex;align-items:center;justify-content:center;gap:10px;margin:8px 0";
- button.innerHTML='<svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#FFC107" d="M43.6 24.5c0-1.4-.1-2.7-.4-4H24v7.6h11a9.5 9.5 0 0 1-4.1 6.3v5.2h6.7c3.9-3.6 6-8.9 6-15.1z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.7-5.2c-1.8 1.2-4 1.9-6.8 1.9-5.2 0-9.6-3.5-11.2-8.2H5.9v5.4A20 20 0 0 0 24 44z"/><path fill="#4A90E2" d="M12.8 27.7a12 12 0 0 1 0-7.4v-5.4H5.9a20 20 0 0 0 0 18.2z"/><path fill="#EA4335" d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6.1 29.5 4 24 4A20 20 0 0 0 5.9 14.9l6.9 5.4C14.4 15.6 18.8 12.1 24 12.1z"/></svg><span>Continuer avec Google</span>';
- const text=host.querySelector(".ci-title");
- if(text)text.insertAdjacentElement("afterend",button);else host.prepend(button);
-}
-
+async function initAuth(){if(authLoaded||!token())return;authLoaded=true;try{const d=await api("/api/chatink/profile");me=d.profile;try{window.chatInkCryptAccount=JSON.parse(sessionStorage.getItem("chatink-crypt-account")||"null")||{uid:me?.uid,email:me?.email,crypt_id:me?.crypt_id,full_name:me?.display_name};}catch(_){window.chatInkCryptAccount={uid:me?.uid,email:me?.email,crypt_id:me?.crypt_id,full_name:me?.display_name};}setInterval(pollIncoming,15000);const aiHost=$("am");if(aiHost)aiHost.dataset.appMounted="";appMountLlink();appMountProfile().catch(()=>{});appMountFeed().catch(()=>{});appMountPlaces().catch(()=>{});appMountMap().catch(()=>{})}catch(e){authLoaded=false;console.warn("Chat Ink profile",e)}}
 /* Application-wide integration: real feeds, settings, profile, and L-Link. */
 let appFeedRows=[],appFeedBusy=false,appFeedKey="",appFeedTab="pour",appAiHistory=[],appAiBusy=false,appAiLevel="velora",appAiMode="chat";
 let appSettings=null,appSettingsBusy=false,appSelectedPlace=null,appPlaces=[],appPlaceSearchTimer=null,appMapMarkers=[],appMapReady=null,appMapPending=false;
 const appCategory=["all","learning","laugh","inspiration","relax"];
 function appNotify(message){const toast=$("toast");if(toast){toast.textContent=message;toast.classList.add("s");setTimeout(()=>toast.classList.remove("s"),2400)}else status(message)}
-function appNeedLogin(){return '<div class="ci-hybrid-card"><b>Connecte-toi avec Google</b><p class="ci-hybrid-muted">Ton compte Firebase Llink donne accès aux publications, lieux, paramètres et à L-Link.</p><button class="ci-hybrid-btn primary" data-hi-google>Continuer avec Google</button></div>'}
+function appNeedLogin(){return '<div class="ci-hybrid-card"><b>Connexion CRYPT requise</b><p class="ci-hybrid-muted">Connecte-toi avec ton adresse e-mail ou ton identifiant INK dans la rubrique Messages pour utiliser cette fonction.</p></div>'}
 function appPostHtml(post){
  const author=post.author||{},username=author.username||"",name=author.display_name||username||"Membre";
  let html='<article class="ci-hybrid-card ci-app-post" data-app-post="'+esc(post.id)+'"><div class="ci-hybrid-post-head">'+avatar(author.avatar_url,name)+'<div style="min-width:0;flex:1"><button class="ci-app-author" data-app-profile="'+esc(username)+'">'+esc(name)+'</button><div class="ci-hybrid-muted">@'+esc(username)+'</div></div><span class="ci-hybrid-muted">'+new Date(post.created_at||Date.now()).toLocaleDateString()+'</span></div>';
@@ -277,13 +203,13 @@ function appRenderAiMessage(text,meMessage){
  const host=$("am");if(!host)return null;
  const node=document.createElement("div");node.className="b"+(meMessage?" me":"");node.textContent=text;host.appendChild(node);host.scrollTop=host.scrollHeight;return node;
 }
-function appHistoryKey(){return "chatink-ai-history:"+String(me?.uid||window.auth?.currentUser?.uid||firebaseUser?.uid||"local")}
+function appHistoryKey(){return "chatink-ai-history:"+String(me?.uid||"local")}
 function appMountLlink(){
  if(($("pageTitle")?.textContent||"").trim()!=="L‑Link"&&($("pageTitle")?.textContent||"").trim()!=="L-Link")return;
  const host=$("am"),head=document.querySelector(".ai-head"),composer=document.querySelector(".ai-wrap .comp");if(!host||!composer)return;
  if(!token()){
   host.innerHTML=appNeedLogin();
-  if(head)head.querySelector("small")?.replaceChildren(document.createTextNode("Connecte-toi avec Google pour accéder à L-Link."));
+  if(head)head.querySelector("small")?.replaceChildren(document.createTextNode("Connecte-toi avec CRYPT pour accéder à L-Link."));
   return;
  }
  if(!host.dataset.appMounted){
@@ -298,7 +224,7 @@ function appMountLlink(){
   head.insertAdjacentElement("afterend",controls);
  }
  if(!composer.querySelector("[data-ai-ready]")){
-  const note=document.createElement("div");note.dataset.aiReady="yes";note.className="ci-hybrid-muted";note.textContent="L-Link utilise le compte Google et les crédits Llink du même projet.";composer.appendChild(note);
+  const note=document.createElement("div");note.dataset.aiReady="yes";note.className="ci-hybrid-muted";note.textContent="L-Link utilise ton identité CRYPT et les crédits associés à ton compte.";composer.appendChild(note);
  }
  loadAppCredits().catch(()=>{});
 }
@@ -315,7 +241,7 @@ async function sendAppAiMessage(text){
  appRenderAiMessage(message,true);
  const pending=appRenderAiMessage("L-Link réfléchit…",false);
  try{
-  const authToken=await accessToken();if(!authToken)throw new Error("Connecte-toi avec Google pour utiliser L-Link.");
+  const authToken=await accessToken();if(!authToken)throw new Error("Connecte-toi avec CRYPT pour utiliser L-Link.");
   const level=$("hiAiModel")?.value||appAiLevel;appAiLevel=level;
   const modelIds={velora:"gemini-3.5-flash-lite",satori:"glm-4.7-flash",noetra:"MiniMax-M3.1-Flash",auren:"deepseek-flash",omnis:"glm-5"};
   const history=appAiHistory.slice(-24).map(x=>({role:x.role==="assistant"?"assistant":"user",text:x.text}));
@@ -413,7 +339,7 @@ function appPlacePayload(item){
  return {name,address:item.display_name||"",category,city:a.city||a.town||a.village||a.municipality||"",country:a.country||"",latitude:Number(item.lat),longitude:Number(item.lon),external_id:String(item.osm_type||"")+":"+String(item.osm_id||item.place_id||""),description:""};
 }
 async function appSavePlaceResult(index){
- if(!token())throw new Error("Connecte-toi avec Google pour enregistrer ce lieu.");
+ if(!token())throw new Error("Connecte-toi avec CRYPT pour enregistrer ce lieu.");
  const item=window.__chatInkPlaceResults?.[Number(index)];if(!item)throw new Error("Ce résultat n’est plus disponible. Relance la recherche.");
  const placeData=appPlacePayload(item),d=await api("/api/chatink/places",{method:"POST",body:JSON.stringify(placeData)});
  appNotify("Lieu enregistré : "+d.place.name);await loadSavedPlacesUi();await appOpenPlace(d.place.id);await appRefreshMapMarkers();
@@ -771,13 +697,16 @@ async function appRequestDeletion(){
  appNotify(result.message||"Demande enregistrée.");return result;
 }
 async function appSignOut(){
- const {auth,sdk}=await ensureFirebaseAuth();await sdk.signOut(auth);
- sessionStorage.removeItem("chatink-crypt-token");sessionStorage.removeItem("chatink-token-type");
+ sessionStorage.removeItem("chatink-crypt-token");
+ sessionStorage.removeItem("chatink-token-type");
+ sessionStorage.removeItem("chatink-crypt-account");
+ window.chatInkCryptAccount=null;
  location.reload();
 }
 window.chatInkSubmitReport=appSubmitReport;
 window.chatInkRequestDeletion=appRequestDeletion;
 window.chatInkSignOut=appSignOut;
+window.chatInkRefreshSession=async()=>{await api("/api/chatink/profile");appNotify("Session CRYPT vérifiée.");return true};
 window.addEventListener("chatink-settings-saved",event=>{
  const values=event.detail||{};
  if(!token())return;
@@ -800,13 +729,13 @@ const appProfileAvatarUpload=async file=>{
 async function appUpdateProfile(){
  const name=$("profName")?.value.trim()||me?.display_name||"Utilisateur";
  const bio=$("profBio")?.value.trim()||"";
- if(!me)throw new Error("Connecte-toi avec Google.");
+ if(!me)throw new Error("Connecte-toi avec CRYPT.");
  const username=$("profUsername")?.value.trim().toLowerCase()||me.username;
  if(!/^[a-z0-9_.]{3,30}$/.test(username))throw new Error("Le nom d’utilisateur doit contenir 3 à 30 lettres, chiffres, points ou tirets bas.");
  const selected=[...document.querySelectorAll("[data-lang].on")].map(x=>x.dataset.lang);
  const body={username,display_name:name,bio,about:$("profAbout")?.value.trim()||me.about||"",location:$("profLocation")?.value.trim()||me.location||"",website:$("profWebsite")?.value.trim()||me.website||"",languages:selected};
  await api("/api/chatink/profile",{method:"PUT",body:JSON.stringify(body)});
- me={...me,username,display_name:name,bio,languages:selected};appNotify("Profil enregistré dans ton compte Firebase.");return me;
+ me={...me,username,display_name:name,bio,languages:selected};appNotify("Profil enregistré dans ton compte Chat Ink lié à CRYPT.");return me;
 }
 
 async function appOpenPublicProfile(username){
@@ -871,12 +800,10 @@ async function appLoadSettings(){
   if(merged.notif)document.documentElement.dataset.notif=merged.notif;
  }catch(error){console.warn("Chat Ink settings",error)}
 }
-function mount(){ensureGoogleButton();appWatchPublishModal();mountTabs();if(document.querySelector(".ci-profile-page"))augmentProfile().catch(()=>{});if(document.querySelector(".top.home-head"))homeFeed().catch(()=>{});mountCallButtons();appMountStudio();appMountPlaces().catch(()=>{});appMountMap().catch(()=>{});appMountFeed().catch(()=>{});appMountLlink();appMountProfile().catch(()=>{});if(token()){initAuth();appLoadSettings().catch(()=>{})}}
+function mount(){appWatchPublishModal();mountTabs();if(document.querySelector(".ci-profile-page"))augmentProfile().catch(()=>{});if(document.querySelector(".top.home-head"))homeFeed().catch(()=>{});mountCallButtons();appMountStudio();appMountPlaces().catch(()=>{});appMountMap().catch(()=>{});appMountFeed().catch(()=>{});appMountLlink();appMountProfile().catch(()=>{});if(token()){initAuth();appLoadSettings().catch(()=>{})}}
 const observer=new MutationObserver(mount);const root=$("v");if(root)observer.observe(root,{childList:true,subtree:true});observer.observe(document.body,{childList:true});mount();
 document.addEventListener("click",async event=>{
- const googleButton=event.target.closest("#ciGoogleLogin");
- if(googleButton){event.preventDefault();event.stopImmediatePropagation();googleButton.disabled=true;googleButton.textContent="Connexion Google…";try{await signInWithGoogle()}catch(error){showAuthError(error.message);googleButton.disabled=false;googleButton.textContent="Continuer avec Google"}return}
- if(event.target.closest("[data-ci-signout]")&&firebaseAuth){try{const {sdk}=await ensureFirebaseAuth();await sdk.signOut(firebaseAuth)}catch(error){console.warn("Google sign out",error)}}
+ if(event.target.closest("[data-ci-signout]")){event.preventDefault();event.stopImmediatePropagation();await appSignOut();return}
  const b=event.target.closest("[data-hi-tab],[data-hi-add-contact],[data-hi-remove-contact],[data-hi-dm],[data-hi-open-group],[data-hi-join-community],[data-hi-like],[data-hi-comments],[data-hi-follow],[data-hi-relations],[data-hi-open-community],[data-hi-back-community],[data-hi-call],[data-hi-back-groups],[data-hi-group-attach],[data-hi-go-feed],#hiGroupSend");if(!b)return;const d=b.dataset;try{
 if(d.hiTab){event.preventDefault();event.stopImmediatePropagation();activateTab(d.hiTab);return}
 if(d.hiAddContact){event.preventDefault();event.stopImmediatePropagation();await api("/api/chatink/contacts/"+encodeURIComponent(d.hiAddContact),json("POST",{note:""}));b.textContent="Ajouté aux contacts";b.disabled=true;return}
@@ -898,11 +825,10 @@ if(b.hasAttribute("data-hi-go-feed")){event.preventDefault();event.stopImmediate
 }catch(e){status(e.message);console.warn("Chat Ink hybrid",e)}},true);
 
 document.addEventListener("click",async event=>{
- const b=event.target.closest("#hiAiMode,[data-hi-google],[data-ci-user],[data-hi-map-result],[data-hi-places-map],[data-hi-memory-publish],[data-hi-memory-close],[data-studio-select],[data-studio-select-id],[data-studio-remove],[data-studio-trim-save],[data-studio-text-apply],[data-stab],[data-itab],[data-studio-asset],[data-app-feed-tab],[data-app-like],[data-app-save],[data-app-comments],[data-app-share],[data-app-profile],[data-app-profile-post],[data-app-profile-close],[data-hi-place-open],[data-hi-place-result],[data-hi-place-use-location],[data-hi-place-memory],[data-hi-publish-file],[data-hi-place-back],[data-hi-map-location],#as,[data-q],[data-profile-save],[data-endorse],#addm,[data-ok],#mapSearchGo,[data-hi-report],[data-hi-delete-account]");
+ const b=event.target.closest("#hiAiMode,[data-ci-user],[data-hi-map-result],[data-hi-places-map],[data-hi-memory-publish],[data-hi-memory-close],[data-studio-select],[data-studio-select-id],[data-studio-remove],[data-studio-trim-save],[data-studio-text-apply],[data-stab],[data-itab],[data-studio-asset],[data-app-feed-tab],[data-app-like],[data-app-save],[data-app-comments],[data-app-share],[data-app-profile],[data-app-profile-post],[data-app-profile-close],[data-hi-place-open],[data-hi-place-result],[data-hi-place-use-location],[data-hi-place-memory],[data-hi-publish-file],[data-hi-place-back],[data-hi-map-location],#as,[data-q],[data-profile-save],[data-endorse],#addm,[data-ok],#mapSearchGo,[data-hi-report],[data-hi-delete-account]");
  if(!b)return;
  try{
   if(b.id==="hiAiMode"){event.preventDefault();event.stopImmediatePropagation();appAiMode=appAiMode==="work"?"chat":"work";b.dataset.mode=appAiMode;b.textContent=appAiMode==="work"?"Work · Agent":"Chat";appNotify(appAiMode==="work"?"Mode Work activé : L-Link peut exécuter des tâches autorisées.":"Mode Chat activé.");return}
-  if(b.hasAttribute("data-hi-google")){event.preventDefault();event.stopImmediatePropagation();await signInWithGoogle();return}
   if(b.dataset.appFeedTab){event.preventDefault();event.stopImmediatePropagation();appFeedTab=b.dataset.appFeedTab;appFeedKey="";await appRefreshFeed();return}
   if(b.dataset.appLike){event.preventDefault();event.stopImmediatePropagation();await appHandleLike(b);return}
   if(b.dataset.appSave){event.preventDefault();event.stopImmediatePropagation();await appHandleSave(b);return}
@@ -911,8 +837,8 @@ document.addEventListener("click",async event=>{
   if(b.dataset.appProfile||b.dataset.ciUser){event.preventDefault();event.stopImmediatePropagation();await appOpenPublicProfile(b.dataset.appProfile||b.dataset.ciUser);return}
   if(b.hasAttribute("data-app-profile-close")){event.preventDefault();event.stopImmediatePropagation();$("sheet")?.classList.remove("on");return}
   if(b.dataset.hiPlaceOpen){event.preventDefault();event.stopImmediatePropagation();await appOpenPlace(b.dataset.hiPlaceOpen);return}
-  if(b.dataset.hiPlaceResult){event.preventDefault();event.stopImmediatePropagation();if(!token())throw new Error("Connecte-toi avec Google pour enregistrer ce lieu.");await appSavePlaceResult(b.dataset.hiPlaceResult);return}
-  if(b.dataset.hiMapResult){event.preventDefault();event.stopImmediatePropagation();const item=window.__chatInkMapResults?.[Number(b.dataset.hiMapResult)];if(!item)throw new Error("Résultat cartographique expiré.");if(!token()){if(window.chatInkMap)window.chatInkMap.flyTo({center:[Number(item.lon),Number(item.lat)],zoom:14,duration:700});appNotify("Connecte-toi avec Google pour enregistrer ce lieu.");return}window.__chatInkPlaceResults=[item];await appSavePlaceResult(0);return}
+  if(b.dataset.hiPlaceResult){event.preventDefault();event.stopImmediatePropagation();if(!token())throw new Error("Connecte-toi avec CRYPT pour enregistrer ce lieu.");await appSavePlaceResult(b.dataset.hiPlaceResult);return}
+  if(b.dataset.hiMapResult){event.preventDefault();event.stopImmediatePropagation();const item=window.__chatInkMapResults?.[Number(b.dataset.hiMapResult)];if(!item)throw new Error("Résultat cartographique expiré.");if(!token()){if(window.chatInkMap)window.chatInkMap.flyTo({center:[Number(item.lon),Number(item.lat)],zoom:14,duration:700});appNotify("Connecte-toi avec CRYPT pour enregistrer ce lieu.");return}window.__chatInkPlaceResults=[item];await appSavePlaceResult(0);return}
   if(b.hasAttribute("data-hi-memory-close")){event.preventDefault();event.stopImmediatePropagation();$("sheet")?.classList.remove("on");return}
   if(b.hasAttribute("data-hi-memory-publish")){event.preventDefault();event.stopImmediatePropagation();await appPublishMemory();return}
   if(b.dataset.studioSelect!==undefined){event.preventDefault();event.stopImmediatePropagation();studioSelected=Number(b.dataset.studioSelect);studioRender();return}
@@ -946,6 +872,6 @@ document.addEventListener("keydown",async event=>{
  if(event.target?.id==="mapSearch"&&event.key==="Enter"){event.preventDefault();event.stopImmediatePropagation();await appMapSearch()}
 });
 document.addEventListener("keydown",event=>{if(event.target?.id==="hiGroupText"&&event.key==="Enter"&&!event.shiftKey){event.preventDefault();sendGroup().catch(e=>status(e.message))}});
-ensureFirebaseAuth().catch(error=>console.warn("Chat Ink Firebase initialisation",error));
+
 if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
 })();
