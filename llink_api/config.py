@@ -12,6 +12,7 @@ DEFAULT_CORS_ORIGINS = (
     "http://127.0.0.1:3000",
     "https://klgaby440-lang.github.io",
     "https://class-net-p.vercel.app",
+    "https://chat-ink-crypt.vercel.app",
     "tauri://localhost",
     "http://tauri.localhost",
     "https://tauri.localhost",
