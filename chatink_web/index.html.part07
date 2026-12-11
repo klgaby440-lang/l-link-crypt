@@ -272,7 +272,7 @@ const $=id=>document.getElementById(id);
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let liveToken=sessionStorage.getItem(STORE_KEY)||"";
 let liveAuthType=sessionStorage.getItem("chatink-token-type")||"crypt";
-let currentProfile=null,currentConversation=null,currentPeerUsername="",pollHandle=null,searchDelay=null,selectedAvatar=null,avatarPreviewUrl=null,viewReturnPage="messages";
+let currentProfile=null,currentConversation=null,currentPeerUsername="",pollHandle=null,messagePollHandle=null,searchDelay=null,selectedAvatar=null,avatarPreviewUrl=null,viewReturnPage="messages";
 let installPrompt=null;
 const headers=()=>({"Content-Type":"application/json","Authorization":"Bearer "+liveToken});
 async function api(path,options={}){
@@ -283,7 +283,7 @@ async function api(path,options={}){
 }
 function toastCI(message){const el=$("toast");if(el){el.textContent=message;el.classList.add("s");setTimeout(()=>el.classList.remove("s"),2200)}}
 function setToken(value,type){liveToken=value;liveAuthType=type||"crypt";sessionStorage.setItem(STORE_KEY,value);sessionStorage.setItem("chatink-token-type",liveAuthType);}
-function clearToken(){liveToken="";sessionStorage.removeItem(STORE_KEY);sessionStorage.removeItem("chatink-token-type");currentProfile=null;currentConversation=null;currentPeerUsername="";selectedAvatar=null;if(pollHandle){clearInterval(pollHandle);pollHandle=null;}}
+function clearToken(){liveToken="";sessionStorage.removeItem(STORE_KEY);sessionStorage.removeItem("chatink-token-type");currentProfile=null;currentConversation=null;currentPeerUsername="";selectedAvatar=null;if(pollHandle){clearInterval(pollHandle);pollHandle=null;}if(messagePollHandle){clearInterval(messagePollHandle);messagePollHandle=null;}}
 function renderAuthPage(){
  const root=$("v");if(!root)return;
  root.innerHTML='<div class="wrap ci-page ci-messages-page"><section class="ci-panel"><h2 class="ci-title">Messages privés</h2><p class="ci-muted">Connecte-toi avec ton compte CRYPT ou crée un compte Chat Ink indépendant.</p><div class="ci-fields"><label>Identifiant CRYPT (e-mail ou code INK)<input id="ciCryptId" autocomplete="username" placeholder="E-mail ou INK_…"></label><label>Mot de passe CRYPT<input id="ciCryptPassword" type="password" autocomplete="current-password"></label><button id="ciCryptLogin" class="ci-action">Continuer avec CRYPT</button><div class="ci-muted">Ou utilise un compte Chat Ink indépendant.</div><label>E-mail<input id="ciEmail" type="email" autocomplete="email" placeholder="nom@exemple.com"></label><label>Mot de passe (10 caractères minimum)<input id="ciPassword" type="password" minlength="10" autocomplete="new-password"></label><div class="ci-actions"><button id="ciChatLogin" class="ci-action ci-secondary">Se connecter</button><button id="ciChatRegister" class="ci-action">Créer un compte</button></div><div id="ciAuthError" class="ci-error" role="alert"></div></div></section><p class="ci-muted">La recherche des membres et les conversations sont disponibles après connexion.</p></div>';
@@ -317,8 +317,13 @@ async function openWorkspace(){
  const data=await api("/api/chatink/profile");currentProfile=data.profile;
  if($("pageTitle")?.textContent==="Messages")renderMessagesPage();
  else ensureHomeSearch();
+ startChatPolling();
+}
+function startChatPolling(){
  if(pollHandle)clearInterval(pollHandle);
- pollHandle=setInterval(()=>{if(!liveToken)return;loadConversations().catch(()=>{});if(currentConversation&&document.querySelector(".ci-chat-page"))loadMessages().catch(()=>{})},5000);
+ pollHandle=setInterval(()=>{if(liveToken&&document.querySelector(".ci-messages-page"))loadConversations().catch(()=>{})},20000);
+ if(messagePollHandle)clearInterval(messagePollHandle);
+ messagePollHandle=setInterval(()=>{if(liveToken&&currentConversation&&document.querySelector(".ci-chat-page"))loadMessages().catch(()=>{})},5000);
 }
 async function loadConversations(){
  if(!liveToken)return;
@@ -545,7 +550,7 @@ document.addEventListener("keydown",event=>{
 window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPrompt=event});
 if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(error=>console.warn("Chat Ink PWA",error));
 startObserver();
-if(liveToken){api("/api/chatink/profile").then(data=>{currentProfile=data.profile;ensureHomeSearch();if($("pageTitle")?.textContent==="Messages")renderMessagesPage();if(pollHandle)clearInterval(pollHandle);pollHandle=setInterval(()=>{if(currentConversation&&document.querySelector(".ci-chat-page"))loadMessages().catch(()=>{});if(document.querySelector(".ci-messages-page"))loadConversations().catch(()=>{})},5000)}).catch(()=>clearToken())}
+if(liveToken){api("/api/chatink/profile").then(data=>{currentProfile=data.profile;ensureHomeSearch();if($("pageTitle")?.textContent==="Messages")renderMessagesPage();startChatPolling()}).catch(()=>clearToken())}
 </script>
 <script type="module" src="./hybrid.js"></script>
 </body></html>
