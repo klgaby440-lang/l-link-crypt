@@ -290,7 +290,7 @@ function setToken(value,type){liveToken=value;liveAuthType=type||"crypt";session
 function clearToken(){liveToken="";sessionStorage.removeItem(STORE_KEY);sessionStorage.removeItem("chatink-token-type");currentProfile=null;currentConversation=null;currentPeerUsername="";selectedAvatar=null;if(pollHandle){clearInterval(pollHandle);pollHandle=null;}if(messagePollHandle){clearInterval(messagePollHandle);messagePollHandle=null;}}
 function renderAuthPage(){
  const root=$("v");if(!root)return;
- root.innerHTML='<div class="wrap ci-page ci-messages-page"><section class="ci-panel"><h2 class="ci-title">Bienvenue sur Chat Ink</h2><p class="ci-muted">Utilise le même compte Google que Llink. Ton profil Chat Ink est créé automatiquement lors de ta première connexion.</p><div id="ciAuthError" class="ci-error" role="alert"></div></section><p class="ci-muted">Tes conversations, publications, lieux et paramètres sont associés à ton identité Firebase.</p></div>';
+ root.innerHTML='<div class="wrap ci-page ci-messages-page"><section class="ci-panel"><h2 class="ci-title">Bienvenue sur Chat Ink</h2><p class="ci-muted">Utilise le même compte Google que Llink. Ton profil Chat Ink est créé automatiquement lors de ta première connexion.</p><button id="ciGoogleLogin" class="ci-action ci-secondary" type="button" style="width:100%;min-height:46px;margin:14px 0 8px;background:linear-gradient(120deg,#35c7d8,#6964e9);border:0;color:#fff;font-weight:700">Continuer avec Google</button><div id="ciAuthError" class="ci-error" role="alert"></div></section><p class="ci-muted">Tes conversations, publications, lieux et paramètres sont associés à ton identité Firebase.</p></div>';
 }
 function renderMessagesPage(){
  const root=$("v");if(!root)return;
