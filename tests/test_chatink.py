@@ -227,3 +227,8 @@ def test_chatink_presence_and_saved_place_removal_routes_require_authentication(
     assert client.post("/api/chatink/presence/ping").status_code == 401
     assert client.post("/api/chatink/presence/offline").status_code == 401
     assert client.delete("/api/chatink/places/place-id/save").status_code == 401
+
+
+def test_chatink_place_remove_route_requires_authentication():
+    client = TestClient(app)
+    assert client.delete("/api/chatink/places/test-place/save").status_code == 401
