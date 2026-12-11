@@ -315,7 +315,154 @@ async function sendAppAiMessage(text){
  }catch(error){pending.textContent="Erreur : "+error.message;appNotify(error.message)}
  finally{appAiBusy=false;if(send)send.disabled=false}
 }
-async function appUpdateProfile(){
+async 
+async function appLoadPlaces(){
+ const d=await api("/api/chatink/places");appPlaces=d.places||[];return appPlaces;
+}
+function appMountPlaces(force=false){
+ if(($("pageTitle")?.textContent||"").trim()!=="Lieux")return;
+ const wrap=$("v")?.querySelector(".wrap");if(!wrap)return;
+ if(wrap.querySelector("#hiPlacesApp")&&!force){loadSavedPlacesUi().catch(()=>{});return}
+ wrap.querySelectorAll(".pills,.seg,.pnl,.yr,.row3").forEach(x=>x.hidden=true);
+ const hero=wrap.querySelector(".pro");
+ if(hero){const title=hero.querySelector("h2");if(title)title.textContent="Mes lieux";const subtitle=hero.querySelector(".sec");if(subtitle)subtitle.textContent="Recherche, enregistre et partage tes souvenirs dans des lieux réels."}
+ let section=wrap.querySelector("#hiPlacesApp");
+ if(section)section.remove();
+ section=document.createElement("section");section.id="hiPlacesApp";section.className="ci-hybrid-grid";
+ section.innerHTML='<div class="ci-hybrid-card"><h3>Découvrir un lieu</h3><div class="ci-hybrid-form"><input id="hiPlaceSearch" placeholder="Ville, adresse ou nom d’un lieu"><div class="ci-hybrid-actions"><button class="ci-hybrid-btn primary" id="hiPlaceSearchBtn">Rechercher</button><button class="ci-hybrid-btn" data-hi-place-use-location>Autour de moi</button></div><div id="hiPlaceResults" class="ci-hybrid-grid"></div></div></div><div class="ci-hybrid-card"><div class="ci-hybrid-row"><h3 style="margin:0;flex:1">Mes lieux enregistrés</h3><button class="ci-hybrid-btn" data-hi-map-location>Voir sur la carte</button></div><div id="hiSavedPlaces" class="ci-hybrid-grid" style="margin-top:10px"><div class="ci-empty">Chargement…</div></div></div><div id="hiPlaceDetails"></div>';
+ hero?.insertAdjacentElement("afterend",section);
+ section.querySelector("#hiPlaceSearchBtn").addEventListener("click",()=>appSearchPlaces(section.querySelector("#hiPlaceSearch").value));
+ section.querySelector("#hiPlaceSearch").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();appSearchPlaces(e.target.value)}});
+ loadSavedPlacesUi().catch(error=>{const host=$("hiSavedPlaces");if(host)host.textContent=error.message});
+}
+async function appSearchPlaces(query){
+ const host=$("hiPlaceResults");if(!host)return;
+ const q=String(query||"").trim();if(q.length<2){host.textContent="Saisis au moins deux caractères.";return}
+ host.innerHTML='<div class="ci-empty">Recherche des lieux…</div>';
+ try{
+  const response=await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&q="+encodeURIComponent(q),{headers:{"Accept":"application/json","Accept-Language":"fr"}});
+  if(!response.ok)throw new Error("Le service de recherche géographique est indisponible.");
+  const rows=await response.json();window.__chatInkPlaceResults=rows;host.innerHTML="";
+  for(let i=0;i<rows.length;i++){
+   const item=rows[i],button=document.createElement("button");button.className="ci-result";button.dataset.hiPlaceResult=String(i);
+   button.innerHTML='<span class="ci-avatar">⌖</span><span><b>'+esc(item.name||item.display_name?.split(",")[0]||"Lieu")+'</b><small>'+esc(item.display_name||"")+'</small></span><span class="ci-hybrid-muted">Enregistrer</span>';host.appendChild(button);
+  }
+  if(!host.children.length)host.innerHTML='<div class="ci-empty">Aucun lieu trouvé.</div>';
+ }catch(error){host.textContent=error.message}
+}
+function appPlacePayload(item){
+ const a=item.address||{},name=item.name||item.display_name?.split(",")[0]||"Lieu";
+ const category=String(item.type||item.class||"place").slice(0,60);
+ return {name,address:item.display_name||"",category,city:a.city||a.town||a.village||a.municipality||"",country:a.country||"",latitude:Number(item.lat),longitude:Number(item.lon),external_id:String(item.osm_type||"")+":"+String(item.osm_id||item.place_id||""),description:""};
+}
+async function appSavePlaceResult(index){
+ const item=window.__chatInkPlaceResults?.[Number(index)];if(!item)throw new Error("Ce résultat n’est plus disponible. Relance la recherche.");
+ const placeData=appPlacePayload(item),d=await api("/api/chatink/places",{method:"POST",body:JSON.stringify(placeData)});
+ appNotify("Lieu enregistré : "+d.place.name);await loadSavedPlacesUi();await appOpenPlace(d.place.id);
+}
+async function appUseCurrentLocation(){
+ if(!navigator.geolocation)throw new Error("La géolocalisation n’est pas disponible sur cet appareil.");
+ const host=$("hiPlaceResults");if(host)host.innerHTML='<div class="ci-empty">Demande d’autorisation de localisation…</div>';
+ const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:60000}));
+ const lat=position.coords.latitude,lon=position.coords.longitude;
+ const response=await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&lat="+lat+"&lon="+lon,{headers:{"Accept":"application/json","Accept-Language":"fr"}});
+ if(!response.ok)throw new Error("Impossible de déterminer le nom de ce lieu.");
+ const item=await response.json();item.lat=String(lat);item.lon=String(lon);item.osm_type=item.osm_type||"geo";item.osm_id=item.osm_id||Math.round(lat*100000)+":"+Math.round(lon*100000);
+ window.__chatInkPlaceResults=[item];await appSavePlaceResult(0);
+}
+async function loadSavedPlacesUi(){
+ const host=$("hiSavedPlaces");if(!host)return;
+ try{const places=await appLoadPlaces();host.innerHTML="";
+  for(const p of places){const card=document.createElement("article");card.className="ci-hybrid-card";
+   card.innerHTML='<div class="ci-hybrid-row"><span class="ci-avatar">⌖</span><div><b>'+esc(p.name)+'</b><div class="ci-hybrid-muted">'+esc([p.city,p.country].filter(Boolean).join(", ")||p.address)+'</div><small>'+Number(p.memories_count||0)+' souvenirs</small></div><button class="ci-hybrid-btn" data-hi-place-open="'+esc(p.id)+'">Ouvrir</button></div>';
+   host.appendChild(card);
+  }
+  if(!places.length)host.innerHTML='<div class="ci-empty">Aucun lieu enregistré. Recherche une adresse ou utilise « Autour de moi ».</div>';
+ }catch(error){host.textContent=error.message}
+}
+async function appOpenPlace(id){
+ const host=$("hiPlaceDetails");if(!host)return;
+ const place=appPlaces.find(p=>p.id===id)|| (await appLoadPlaces()).find(p=>p.id===id);
+ if(!place)throw new Error("Lieu introuvable.");appSelectedPlace=place;
+ host.innerHTML='<div class="ci-hybrid-card"><div class="ci-hybrid-row"><button class="ci-hybrid-btn" data-hi-place-back>← Retour</button><div style="flex:1"><h3 style="margin:0">'+esc(place.name)+'</h3><div class="ci-hybrid-muted">'+esc(place.address||[place.city,place.country].filter(Boolean).join(", "))+'</div></div><button class="ci-hybrid-btn primary" data-hi-place-memory>Ajouter un souvenir</button></div><p class="ci-hybrid-muted">'+Number(place.memories_count||0)+' souvenirs · '+esc(place.category||"Lieu")+'</p><div class="ci-hybrid-grid" id="hiPlaceMemories"><div class="ci-empty">Chargement des souvenirs…</div></div></div>';
+ try{const d=await api("/api/chatink/places/"+encodeURIComponent(id)+"/posts"),list=$("hiPlaceMemories");if(!list)return;list.innerHTML=(d.posts||[]).map(appPostHtml).join("")||'<div class="ci-empty">Aucun souvenir pour ce lieu. Ajoute le premier.</div>'}
+ catch(error){const list=$("hiPlaceMemories");if(list)list.textContent=error.message}
+ if(window.chatInkMap?.flyTo)window.chatInkMap.flyTo({center:[place.longitude,place.latitude],zoom:14,duration:700});
+}
+function appOpenMemoryComposer(){
+ if(!appSelectedPlace)throw new Error("Sélectionne un lieu avant d’ajouter un souvenir.");
+ const root=$("sh");if(!root)return;
+ root.innerHTML='<div class="edh"><button class="ic" data-hi-memory-close>✕</button><b>Nouveau souvenir · '+esc(appSelectedPlace.name)+'</b><button class="sv" data-hi-memory-publish>Publier</button></div><div class="ci-hybrid-card" style="margin:12px"><label class="ci-fields"><span>Ton souvenir</span><textarea id="hiMemoryCaption" maxlength="2200" placeholder="Raconte ce moment dans ce lieu…"></textarea><input id="hiMemoryFiles" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" multiple><span class="ci-hybrid-muted">La publication textuelle fonctionne sans stockage de fichiers ; les photos/vidéos nécessitent Firebase Storage.</span><select id="hiMemoryVisibility"><option value="public">Public</option><option value="followers">Mes abonnés</option></select></label></div>';
+ $("sheet").classList.add("on");
+}
+async function appPublishMemory(){
+ const caption=$("hiMemoryCaption")?.value.trim()||"",files=Array.from($("hiMemoryFiles")?.files||[]).filter(x=>x.size);
+ if(!caption&&!files.length)throw new Error("Ajoute du texte ou une photo/vidéo.");
+ const paths=[];for(const file of files)paths.push(await uploadPostMedia(file));
+ await api("/api/chatink/posts",{method:"POST",body:JSON.stringify({caption,media_paths:paths,visibility:$("hiMemoryVisibility")?.value||"public",place_id:appSelectedPlace.id})});
+ $("sheet").classList.remove("on");appNotify("Souvenir publié dans "+appSelectedPlace.name);await loadSavedPlacesUi();await appOpenPlace(appSelectedPlace.id);await appRefreshFeed();
+}
+async function ensureMapLibre(){
+ if(window.maplibregl)return window.maplibregl;
+ if(appMapReady)return appMapReady;
+ appMapReady=new Promise((resolve,reject)=>{
+  let link=document.querySelector('link[data-chatink-maplibre]');
+  if(!link){link=document.createElement("link");link.rel="stylesheet";link.href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css";link.dataset.chatinkMaplibre="yes";document.head.appendChild(link)}
+  const script=document.createElement("script");script.src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js";script.onload=()=>window.maplibregl?resolve(window.maplibregl):reject(new Error("MapLibre n’a pas pu démarrer."));script.onerror=()=>reject(new Error("La bibliothèque cartographique n’a pas pu être chargée."));document.head.appendChild(script);
+ });
+ return appMapReady;
+}
+async function appRefreshMapMarkers(){
+ const map=window.chatInkMap;if(!map||!window.maplibregl)return;
+ const places=await appLoadPlaces();
+ appMapMarkers.forEach(marker=>marker.remove());appMapMarkers=[];
+ const add=()=>{
+  for(const place of places){
+   if(!Number.isFinite(Number(place.latitude))||!Number.isFinite(Number(place.longitude)))continue;
+   const el=document.createElement("button");el.type="button";el.className="ci-map-marker";el.title=place.name;el.textContent="⌖";
+   const popup=new maplibregl.Popup({offset:18}).setHTML('<div style="min-width:150px"><b>'+esc(place.name)+'</b><p style="font-size:12px">'+esc(place.address||place.city||"")+'</p><button data-hi-place-open="'+esc(place.id)+'" class="ci-hybrid-btn">Voir le lieu</button></div>');
+   const marker=new maplibregl.Marker({element:el,anchor:"bottom"}).setLngLat([Number(place.longitude),Number(place.latitude)]).setPopup(popup).addTo(map);
+   appMapMarkers.push(marker);
+  }
+ };
+ if(map.isStyleLoaded())add();else map.once("load",add);
+}
+async function appMapSearch(){
+ const input=$("mapSearch"),q=input?.value?.trim();if(!q)throw new Error("Saisis un pays, une ville ou un lieu.");
+ const button=$("mapSearchGo");if(button)button.disabled=true;
+ try{
+  const response=await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&q="+encodeURIComponent(q),{headers:{"Accept":"application/json","Accept-Language":"fr"}});
+  if(!response.ok)throw new Error("Recherche cartographique indisponible.");
+  const rows=await response.json();window.__chatInkMapResults=rows;
+  const host=$("hiMapSearchResults");if(host){host.innerHTML="";for(let i=0;i<rows.length;i++){const item=rows[i],b=document.createElement("button");b.className="ci-result";b.dataset.hiPlaceResult=String(i);b.innerHTML='<span class="ci-avatar">⌖</span><span><b>'+esc(item.name||item.display_name?.split(",")[0]||"Lieu")+'</b><small>'+esc(item.display_name||"")+'</small></span><span>Enregistrer</span>';host.appendChild(b)}if(!rows.length)host.textContent="Aucun lieu trouvé."}
+  if(rows[0]&&window.chatInkMap)window.chatInkMap.flyTo({center:[Number(rows[0].lon),Number(rows[0].lat)],zoom:12,duration:900});
+  appNotify(rows.length?"Résultats affichés sur la carte.":"Aucun résultat.");
+ }finally{if(button)button.disabled=false}
+}
+async function appMapCurrentLocation(){
+ if(!navigator.geolocation)throw new Error("La géolocalisation n’est pas disponible.");
+ const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:30000}));
+ const center=[position.coords.longitude,position.coords.latitude];if(window.chatInkMap)window.chatInkMap.flyTo({center,zoom:14,duration:900});
+}
+async function appMountMap(){
+ if(($("pageTitle")?.textContent||"").trim()!=="Cartes")return;
+ const wrap=$("v")?.querySelector(".world-wrap");if(!wrap||wrap.dataset.appMap==="yes")return;
+ wrap.dataset.appMap="yes";
+ const search=wrap.querySelector(".map-search");if(search&&!$("hiMapSearchResults")){const results=document.createElement("div");results.id="hiMapSearchResults";results.className="ci-hybrid-grid";search.insertAdjacentElement("afterend",results)}
+ if(search&&!wrap.querySelector("[data-hi-map-location]")){const b=document.createElement("button");b.className="ci-hybrid-btn";b.dataset.hiMapLocation="yes";b.textContent="Ma position";search.insertAdjacentElement("afterend",b)}
+ try{await ensureMapLibre();if(window.chatInkMap)await appRefreshMapMarkers()}
+ catch(error){const fallback=$("mapFallback");if(fallback){fallback.style.display="grid";const info=fallback.querySelector("div");if(info)info.insertAdjacentHTML("beforeend",'<p class="ci-hybrid-muted">'+esc(error.message)+'</p>')}}
+}
+let appMapReplay=false;
+document.addEventListener("click",async event=>{
+ const b=event.target.closest('.dk[data-p="map"]');
+ if(!b)return;
+ if(appMapReplay){appMapReplay=false;return}
+ if(window.maplibregl)return;
+ event.preventDefault();event.stopImmediatePropagation();appMapPending=true;
+ try{await ensureMapLibre();appMapReplay=true;b.click()}catch(error){appMapPending=false;appNotify(error.message)}
+},true);
+function appUpdateProfile(){
  const name=$("profName")?.value.trim()||me?.display_name||"Utilisateur";
  const bio=$("profBio")?.value.trim()||"";
  if(!me)throw new Error("Connecte-toi avec Google.");
