@@ -26,6 +26,7 @@ from llink_api.api.routes.chatink import (
     _ensure_bucket_cors,
     _ensure_profile,
     _profile_is_visible,
+    _profile_privacy,
     _require_db,
     _uid,
 )
@@ -190,6 +191,9 @@ def _post_visible_to(db: Any, post: dict, viewer_uid: str) -> bool:
             return False
         if not _profile_is_visible(db, author_uid, viewer_uid):
             return False
+        privacy = _profile_privacy(db, author_uid)
+        if privacy == "me" or (privacy == "fol" and not _is_following(db, viewer_uid, author_uid)):
+            return False
     community_id = post.get("community_id")
     if community_id:
         community_ref = db.collection("chatink_communities").document(str(community_id))
@@ -267,6 +271,8 @@ async def follow_chatink_user(
     target_uid = str(target.get("uid") or "")
     if not target_uid or target_uid == me:
         raise HTTPException(status_code=422, detail="Tu ne peux pas te suivre toi-même.")
+    if not _profile_is_visible(db, target_uid, me):
+        raise HTTPException(status_code=403, detail="Ce membre n’accepte pas les abonnements de ce compte.")
     now = _now()
     try:
         _follow_ref(db, target_uid, me).create({"uid": me, "created_at": now})
