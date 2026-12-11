@@ -143,6 +143,28 @@ def _count_user_posts(db: Any, uid: str) -> int:
     return sum(1 for _ in db.collection("chatink_posts").where("author_uid", "==", uid).limit(500).stream())
 
 
+def _post_visible_to(db: Any, post: dict, viewer_uid: str) -> bool:
+    author_uid = str(post.get("author_uid") or "")
+    visibility = str(post.get("visibility") or "public")
+    if author_uid != viewer_uid:
+        if visibility == "followers" and not _is_following(db, viewer_uid, author_uid):
+            return False
+        if visibility not in {"public", "followers"}:
+            return False
+    community_id = post.get("community_id")
+    if community_id:
+        community_ref = db.collection("chatink_communities").document(str(community_id))
+        community = community_ref.get()
+        if not community.exists:
+            return False
+        community_data = community.to_dict() or {}
+        if community_data.get("visibility") == "private":
+            member = community_ref.collection("members").document(viewer_uid).get().exists
+            if not member and community_data.get("owner_uid") != viewer_uid:
+                return False
+    return True
+
+
 def _safe_media_type(content_type: str) -> bool:
     return content_type.lower().startswith(("image/", "video/"))
 
@@ -485,7 +507,8 @@ async def get_chatink_user_posts(
     rows = db.collection("chatink_posts").where("author_uid", "==", author_uid).limit(100).stream()
     rows = list(rows)
     rows.sort(key=lambda row: (row.to_dict() or {}).get("created_at") or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
-    return {"posts": [_post_view(db, row, uid) for row in rows[:max(1, min(limit, 60))]]}
+    visible_rows = [row for row in rows if _post_visible_to(db, row.to_dict() or {}, uid)]
+    return {"posts": [_post_view(db, row, uid) for row in visible_rows[:max(1, min(limit, 60))]]}
 
 
 @router.post("/posts/{post_id}/likes")
@@ -501,6 +524,8 @@ async def like_chatink_post(
     snap = ref.get()
     if not snap.exists:
         raise HTTPException(status_code=404, detail="Publication introuvable.")
+    if not _post_visible_to(db, snap.to_dict() or {}, _uid(user)):
+        raise HTTPException(status_code=403, detail="Tu ne peux pas voir cette publication.")
     ref.collection("likes").document(_uid(user)).set({"uid": _uid(user), "created_at": _now()}, merge=True)
     return {"liked": True, "likes_count": _count_subcollection(ref, "likes")}
 
@@ -515,8 +540,11 @@ async def unlike_chatink_post(
     db = _require_db(db)
     await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_posts")
     ref = db.collection("chatink_posts").document(post_id)
-    if not ref.get().exists:
+    snap = ref.get()
+    if not snap.exists:
         raise HTTPException(status_code=404, detail="Publication introuvable.")
+    if not _post_visible_to(db, snap.to_dict() or {}, _uid(user)):
+        raise HTTPException(status_code=403, detail="Tu ne peux pas voir cette publication.")
     ref.collection("likes").document(_uid(user)).delete()
     return {"liked": False, "likes_count": _count_subcollection(ref, "likes")}
 
@@ -531,8 +559,11 @@ async def list_chatink_post_comments(
     db = _require_db(db)
     await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_posts")
     ref = db.collection("chatink_posts").document(post_id)
-    if not ref.get().exists:
+    snap = ref.get()
+    if not snap.exists:
         raise HTTPException(status_code=404, detail="Publication introuvable.")
+    if not _post_visible_to(db, snap.to_dict() or {}, _uid(user)):
+        raise HTTPException(status_code=403, detail="Tu ne peux pas voir cette publication.")
     rows = list(ref.collection("comments").limit(100).stream())
     result = []
     for row in rows:
@@ -556,8 +587,11 @@ async def create_chatink_post_comment(
     await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_posts")
     uid = _uid(user)
     ref = db.collection("chatink_posts").document(post_id)
-    if not ref.get().exists:
+    snap = ref.get()
+    if not snap.exists:
         raise HTTPException(status_code=404, detail="Publication introuvable.")
+    if not _post_visible_to(db, snap.to_dict() or {}, uid):
+        raise HTTPException(status_code=403, detail="Tu ne peux pas voir cette publication.")
     comment = {"uid": uid, "text": payload.text.strip(), "created_at": _now()}
     doc = ref.collection("comments").document()
     doc.set(comment)
