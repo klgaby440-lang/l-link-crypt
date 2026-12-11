@@ -129,8 +129,6 @@ def test_chatink_hybrid_asset_is_served_with_social_features():
         "openCommunity",
         "showRelations",
         "ci-hybrid-bubble",
-        "connectWithCrypt",
-        "ciCryptLogin",
         "appMountFeed",
         "appMountPlaces",
         "appMountMap",
@@ -144,6 +142,7 @@ def test_chatink_hybrid_asset_is_served_with_social_features():
         assert feature in source
     assert "ensureFirebaseAuth" not in source
     assert "Continuer avec Google" not in source
+    assert "Connexion CRYPT requise" in source
 
 
 def test_chatink_posts_can_be_text_only_or_include_media():
