@@ -129,6 +129,16 @@ def test_chatink_hybrid_asset_is_served_with_social_features():
         "openCommunity",
         "showRelations",
         "ci-hybrid-bubble",
+        "ensureFirebaseAuth",
+        "appMountFeed",
+        "appMountPlaces",
+        "appMountMap",
+        "appMountProfile",
+        "sendAppAiMessage",
+        "chatInkStudioHandleAction",
+        "appSubmitReport",
+        "appLoadSettings",
+        "data-hi-map-result",
     ):
         assert feature in source
 
@@ -151,3 +161,28 @@ def test_chatink_post_visibility_respects_followers(monkeypatch):
 
     monkeypatch.setattr(chatink_social, "_is_following", lambda *_: True)
     assert chatink_social._post_visible_to(None, {"author_uid": "a", "visibility": "followers"}, "b")
+
+
+def test_chatink_preferences_and_place_routes_require_authentication():
+    client = TestClient(app)
+    for path in (
+        "/api/chatink/settings",
+        "/api/chatink/saved",
+        "/api/chatink/places",
+    ):
+        response = client.get(path)
+        assert response.status_code == 401, (path, response.status_code)
+
+
+def test_chatink_social_mutations_require_authentication():
+    client = TestClient(app)
+    response = client.post(
+        "/api/chatink/reports",
+        json={
+            "target_type": "post",
+            "target_id": "post-id",
+            "reason": "Spam",
+            "details": "",
+        },
+    )
+    assert response.status_code == 401
