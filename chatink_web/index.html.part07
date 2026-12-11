@@ -1,0 +1,581 @@
+   else if(d.ca==='save'){G_.saved=!G_.saved;refreshCard(c);toast(G_.saved?'Enregistré dans tes favoris':'Retiré des favoris')}
+    else if(d.ca==='follow'){const f=!FOL.has(c.n);f?FOL.add(c.n):FOL.delete(c.n);CA.filter(x=>x.n===c.n).forEach(x=>refreshCard(x));refreshTabs();toast(f?'Tu suis maintenant '+c.n:'Tu ne suis plus '+c.n)}
+    else if(d.ca==='cert')cert(c);
+    else if(d.ca==='comment'){openAt(c);comments()}
+    else if(d.ca==='share'){openAt(c);share()}
+    return}
+  const card=e.target.closest('.cc');if(!card||e.target.closest('button,a,input'))return;
+  openAt(CA[+card.dataset.cid])});
+show(page);
+})();
+</script>
+
+<style id="chatink-theme-studio-fix">
+/* Studio lié au thème global de l'application */
+.studio-screen{background:var(--bg)!important}
+.studio-screen #ws.studio-fixed{background:var(--bg)!important;color:var(--ink)!important}
+.studio-app{
+ --st-bg:var(--bg);--st-panel:var(--card);--st-panel2:var(--card2);
+ --st-ink:var(--ink);--st-muted:var(--mut);--st-line:var(--line);
+ --st-accent:var(--y);background:var(--st-bg)!important;color:var(--st-ink)!important;
+ color-scheme:inherit;
+}
+.studio-app button{background:var(--st-panel2);color:var(--st-ink);border-color:var(--st-line)}
+.studio-top,.studio-media,.studio-inspector,.studio-timeline{background:var(--st-panel)!important;border-color:var(--st-line)!important}
+.studio-top{border-bottom-color:var(--st-line)!important}
+.studio-title small,.studio-media-content p,.studio-assets small,.studio-preview-head,
+.studio-placeholder small,.studio-transport,.studio-controls label,.studio-slider{color:var(--st-muted)!important}
+.studio-panel-head,.studio-media,.studio-inspector,.studio-transport,.studio-timeline{border-color:var(--st-line)!important}
+.studio-tabs button,.studio-inspector-tabs button{color:var(--st-muted)!important}
+.studio-tabs button.on,.studio-inspector-tabs button.on{background:var(--st-panel2)!important;color:var(--st-ink)!important}
+.studio-import,.studio-control-grid button{background:var(--st-panel2)!important;color:var(--st-ink)!important;border-color:var(--st-line)!important}
+.studio-preview{background:var(--st-panel2)!important}
+.studio-preview-head{color:var(--st-muted)!important}
+.studio-placeholder{background:linear-gradient(145deg,var(--st-panel2),var(--st-bg))!important;border-color:var(--st-line)!important;color:var(--st-ink)!important}
+.studio-play{background:var(--st-ink)!important;color:var(--st-bg)!important}
+.studio-play svg{fill:var(--st-bg)!important;stroke:var(--st-bg)!important}
+.studio-position input,.studio-controls select{background:var(--st-panel2)!important;color:var(--st-ink)!important;border-color:var(--st-line)!important}
+.studio-top-actions .studio-export{background:var(--st-ink)!important;color:var(--st-bg)!important;border-color:var(--st-ink)!important}
+.studio-timeline{border-top-color:var(--st-line)!important}
+.studio-timeline .timeline-empty{background:var(--st-panel2);color:var(--st-muted);border-color:var(--st-line)}
+.studio-app input{accent-color:var(--st-accent)!important}
+.studio-timeline{overflow:auto}
+.studio-timeline .timeline-track{min-width:calc(100% * var(--timeline-zoom,1));}
+.studio-app button:focus-visible,.studio-app input:focus-visible,.studio-app select:focus-visible{outline:2px solid var(--st-muted);outline-offset:2px}
+@media(max-width:360px){.studio-app{font-size:10px}.studio-top{gap:5px;padding-inline:6px}.studio-top-actions{gap:3px}.studio-top-actions button{padding:5px!important}.studio-work{grid-template-columns:minmax(105px,22%) minmax(0,1fr) minmax(140px,26%)!important}}
+</style>
+<script id="chatink-studio-functional-fixes">
+(()=>{
+ const $=s=>document.querySelector(s);
+ let timelineZoom=1;
+ const notify=t=>{const el=$('#toast');if(el){el.textContent=t;el.classList.add('on');setTimeout(()=>el.classList.remove('on'),2200)}else console.info(t)};
+ const active=()=>!!$('.studio-app');
+ document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-studio-action]');if(!b||!active())return;
+  const action=b.dataset.studioAction;
+  if(action==='import')return; // conserve le sélecteur de fichiers déjà présent
+  if(action==='play'){
+   const media=$('.studio-canvas video');
+   if(!media){e.preventDefault();e.stopImmediatePropagation();notify('Importe une vidéo pour utiliser la lecture.');return}
+   e.preventDefault();e.stopImmediatePropagation();
+   if(media.paused)media.play().then(()=>{b.innerHTML='<span>Ⅱ</span>';b.setAttribute('aria-label','Pause')}).catch(()=>notify('Lecture impossible pour ce média.'));
+   else{media.pause();b.innerHTML='<span>▶</span>';b.setAttribute('aria-label','Lecture')}
+   return;
+  }
+  if(action==='fit'){
+   e.preventDefault();e.stopImmediatePropagation();const m=$('.studio-canvas video,.studio-canvas img');
+   if(m){m.style.objectFit=m.style.objectFit==='cover'?'contain':'cover';notify('Ajustement de l’aperçu modifié.')}else notify('Importe un média pour ajuster l’aperçu.');return;
+  }
+  if(action==='reset'){
+   e.preventDefault();e.stopImmediatePropagation();const v=$('.studio-controls input[type=range]');if(v){v.value='100';v.dispatchEvent(new Event('input',{bubbles:true}))}
+   document.querySelectorAll('.studio-position input').forEach(x=>x.value='0');const m=$('.studio-canvas video,.studio-canvas img');if(m){m.style.transform='';m.style.objectFit='contain'}notify('Réglages visuels réinitialisés.');return;
+  }
+  if(action==='zoomin'||action==='zoomout'){
+   e.preventDefault();e.stopImmediatePropagation();timelineZoom=Math.max(.6,Math.min(2.5,timelineZoom+(action==='zoomin'?.2:-.2)));
+   const tl=$('.studio-timeline');if(tl)tl.style.setProperty('--timeline-zoom',timelineZoom);
+   const label=tl?.querySelector('.timeline-head span');if(label)label.textContent=Math.round(timelineZoom*100)+'%';return;
+  }
+  if(['undo','redo','export','trim','crop','filter','adjust','clean','detach','cutout','scenes','translate','captions'].includes(action)){
+   e.preventDefault();e.stopImmediatePropagation();
+   const messages={undo:'L’historique Annuler n’est pas encore relié à un moteur de montage.',redo:'L’historique Rétablir n’est pas encore relié à un moteur de montage.',export:'L’export vidéo nécessite un moteur de rendu qui n’est pas intégré à ce fichier.',trim:'Le découpage nécessite un moteur de montage vidéo.',crop:'Le recadrage avancé nécessite le moteur de montage.',filter:'Les filtres vidéo nécessitent le moteur de rendu.',adjust:'Les réglages avancés nécessitent le moteur de rendu.',clean:'Le nettoyage audio nécessite un moteur de traitement audio.',detach:'La séparation audio nécessite le moteur de montage.',cutout:'Le détourage IA nécessite un service IA connecté.',scenes:'La détection automatique des scènes nécessite un moteur IA.',translate:'La traduction audio nécessite un service de transcription et de traduction.',captions:'Les sous-titres IA nécessitent un moteur de transcription.'};
+   notify(messages[action]);return;
+  }
+ },true);
+ document.addEventListener('input',e=>{
+  if(!active())return;
+  if(e.target.matches('.studio-slider input[type=range]')){const v=$('.studio-canvas video');if(v)v.volume=Math.max(0,Math.min(1,Number(e.target.value)/100));}
+  if(e.target.matches('.studio-position input')){const inputs=[...document.querySelectorAll('.studio-position input')],x=Number(inputs[0]?.value||0),y=Number(inputs[1]?.value||0),m=$('.studio-canvas video,.studio-canvas img');if(m)m.style.transform=`translate(${x}px,${y}px)`;}
+ },true);
+ document.addEventListener('change',e=>{
+  if(!active())return;
+  if(e.target.matches('.studio-controls select')){const m=$('.studio-placeholder');if(m){const v=e.target.selectedIndex;m.style.aspectRatio=['9 / 16','16 / 9','1 / 1','4 / 5'][v]||'9 / 16';}const media=$('.studio-canvas video,.studio-canvas img');if(media){const v=e.target.selectedIndex;media.style.aspectRatio=['9 / 16','16 / 9','1 / 1','4 / 5'][v]||'9 / 16';} }
+ },true);
+})();
+</script>
+
+<style id="chatink-settings-css">
+:root{--txt:var(--ink)}
+/* Réglages : lignes et boutons adaptatifs */
+.feature-row>div:first-child{min-width:0;flex:1;overflow-wrap:anywhere}
+.feature-btn{min-height:40px;flex:none;max-width:44%}
+button,[data-tog]{touch-action:manipulation}
+.sh{max-height:92dvh;padding-bottom:calc(28px + env(safe-area-inset-bottom,0px))}
+@media(max-width:380px){.feature-row{flex-wrap:wrap}.feature-btn{max-width:100%;width:100%}}
+@media(min-width:700px){#sheet{align-items:center}.sh{border-radius:30px}}
+.sx-opt{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:50px;margin:7px 0;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);font-size:14px;text-align:left}
+.sx-opt>span{min-width:0;flex:1;overflow-wrap:anywhere}.sx-opt small{display:block;color:var(--mut);font-size:11px;margin-top:2px}
+.sx-opt svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;flex:none}
+.sx-opt.on{border-color:var(--ink)}
+.sx-opt .ck{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--mut);display:grid;place-items:center;flex:none}
+.sx-opt .ck svg{width:13px;height:13px;stroke-width:2.6;opacity:0}
+.sx-opt.on .ck{background:var(--ink);border-color:var(--ink);color:var(--bg)}.sx-opt.on .ck svg{opacity:1}
+.sx-sw{width:46px;height:28px;border-radius:20px;background:var(--card2);border:1px solid var(--line);position:relative;flex:none;transition:.2s}
+.sx-sw:after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--mut);transition:.2s}
+.sx-sw.on{background:var(--ink);border-color:var(--ink)}.sx-sw.on:after{left:21px;background:var(--bg)}
+.sx-body input{width:100%;margin:8px 0;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:inherit}
+.sx-body .feature-btn.dark:disabled{opacity:.4}
+html[data-notif=off] .top .ic i,html[data-notif=off] #bd,html[data-notif=msg] .top .ic i{display:none}
+/* Thème clair : zones qui restaient sombres */
+html[data-eff=light] .top .ic{background:var(--card);border:1px solid var(--line)}
+html[data-eff=light] #dock{background:rgba(255,255,255,.8);border-color:#0000001a;box-shadow:0 10px 30px #0002,inset 0 1px 1px #fff}
+html[data-eff=light] .dk{background:#0000000a}html[data-eff=light] .dk.pl{border-color:#00000033}
+html[data-eff=light] .msg{background:var(--card);border:1px solid var(--line)}
+html[data-eff=light] .seg button,html[data-eff=light] .tb{background:var(--card2)}
+html[data-eff=light] .seg .on{background:var(--ink);color:var(--bg)}
+html[data-eff=light] .pro{background:linear-gradient(160deg,#fff,#e8e9e4)!important}
+html[data-eff=light] .profile-cover{background:linear-gradient(135deg,#fff,#e0e1da)!important;border:1px solid var(--line)}
+html[data-eff=light] .bars i{background:#0004}
+html[data-eff=light] .map-tools button,html[data-eff=light] .map-search button,html[data-eff=light] .map-search input{background:#fffffff2;color:#171816;border-color:#0002}
+html[data-eff=light] #sheet,html[data-eff=light] #cs .sh-sheet-bg{background:#0006}
+html[data-eff=light] #cs .sh-sheet{background:var(--bg);color:var(--ink)}
+html[data-eff=light] #cs button{color:var(--ink);background:var(--card2);border-color:var(--line)}
+html[data-eff=light] #cs .sh-rows button,html[data-eff=light] #cs .sh-ac button,html[data-eff=light] #cs .sh-x,html[data-eff=light] #cs .sh-c .a{background:var(--card2)!important}
+html[data-eff=light] #cs .sh-in{border-color:var(--line)}
+html[data-eff=light] #cs .sh-in input{background:var(--card2);color:var(--ink)}
+html[data-eff=light] #cs .sh-in button{background:var(--ink)!important;color:var(--bg)!important}
+html[data-eff=light] #cs .sh-cr{border-color:var(--line)}html[data-eff=light] #cs .sh-cr.no svg{stroke:var(--mut)}
+</style>
+<script id="chatink-settings-js">
+(()=>{
+const $=s=>document.querySelector(s),KEY='chatink-settings',R=document.documentElement;
+const D={lang:'fr',country:0,theme:'dark',notif:'all',priv:'all',online:1,voice:'no',loc:'sel',flt:'std',linked:{},blocked:[],reports:[],mz:[],tfa:0,alert:1,verif:0};
+let S=JSON.parse(JSON.stringify(D)),cur=-1,sub='',tm;
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'));const th=localStorage.getItem('chatink-theme');if(th)S.theme=th}catch(_){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem('chatink-theme',S.theme)}catch(_){}};
+const DT={},li=['fr','en','es','sw'],LN={fr:'Français',en:'English',es:'Español',sw:'Kiswahili'};
+`Accueil|Home|Inicio|Mwanzo
+Vidéos|Videos|Vídeos|Video
+Lieux|Places|Lugares|Maeneo
+Cartes|Maps|Mapas|Ramani
+Messages|Messages|Mensajes|Ujumbe
+Paramètres|Settings|Ajustes|Mipangilio
+Profil|Profile|Perfil|Wasifu
+Publier|Publish|Publicar|Chapisha
+Tout|All|Todo|Yote
+Apprendre|Learn|Aprender|Jifunze
+Rire|Laugh|Reír|Cheka
+S’inspirer|Get inspired|Inspirarse|Pata msukumo
+Se calmer|Relax|Calmarse|Tulia
+Abonnés|Followers|Seguidores|Wafuasi
+Pour toi|For you|Para ti|Kwa ajili yako
+Suivis|Following|Siguiendo|Unaowafuata
+Compte|Account|Cuenta|Akaunti
+Gérer|Manage|Gestionar|Simamia
+Signaler|Report|Denunciar|Ripoti
+Supprimer|Delete|Eliminar|Futa
+Supprimer mon compte|Delete my account|Eliminar mi cuenta|Futa akaunti yangu
+Modération et signalements|Moderation and reports|Moderación y denuncias|Usimamizi na ripoti
+Personnalise ton expérience et garde le contrôle.|Customize your experience and stay in control.|Personaliza tu experiencia y mantén el control.|Binafsisha uzoefu wako na uendelee kudhibiti.
+Langue de l’application|App language|Idioma de la aplicación|Lugha ya programu
+Pays|Country|País|Nchi
+Thème clair ou sombre|Light or dark theme|Tema claro u oscuro|Mandhari angavu au nyeusi
+Notifications|Notifications|Notificaciones|Arifa
+Confidentialité|Privacy|Privacidad|Faragha
+Gestion de la voix|Voice settings|Gestión de la voz|Usimamizi wa sauti
+Localisation|Location|Ubicación|Mahali
+Lieux et souvenirs|Places and memories|Lugares y recuerdos|Maeneo na kumbukumbu
+Comptes liés|Linked accounts|Cuentas vinculadas|Akaunti zilizounganishwa
+Aide et conditions|Help and terms|Ayuda y condiciones|Msaada na masharti
+Sécurité et vérification|Security and verification|Seguridad y verificación|Usalama na uthibitisho
+Modération|Moderation|Moderación|Usimamizi wa maudhui
+Clair|Light|Claro|Angavu
+Sombre|Dark|Oscuro|Nyeusi
+Selon le téléphone|Follow phone|Según el teléfono|Kufuata simu
+Toutes les notifications|All notifications|Todas las notificaciones|Arifa zote
+Messages uniquement|Messages only|Solo mensajes|Ujumbe tu
+Désactivées|Off|Desactivadas|Zimezimwa
+Désactivée|Off|Desactivada|Imezimwa
+Activée|On|Activada|Imewashwa
+Désactivé|Off|Desactivado|Imezimwa
+Strict|Strict|Estricto|Kali
+Standard|Standard|Estándar|Kawaida
+Tout le monde|Everyone|Todos|Kila mtu
+Privé|Private|Privado|Faragha kamili
+Enregistré|Saved|Guardado|Imehifadhiwa`.split('\n').forEach(l=>{const a=l.split('|');DT[a[0]]=a});
+const t=s=>{const r=DT[s],i=li.indexOf(S.lang);return r&&r[i]||s};
+const LAB=['Langue de l’application','Pays','Thème clair ou sombre','Notifications','Confidentialité','Gestion de la voix','Localisation','Lieux et souvenirs','Comptes liés','Aide et conditions','Sécurité et vérification','Modération'];
+const CO=['France','République démocratique du Congo','Belgique','Canada','Suisse','Sénégal','Côte d’Ivoire','Maroc'];
+const RS=['Spam','Contenu inapproprié','Harcèlement','Usurpation d’identité','Autre'];
+const VAL=n=>[LN[S.lang],CO[S.country],t({light:'Clair',dark:'Sombre',system:'Selon le téléphone'}[S.theme]),t({all:'Toutes les notifications',msg:'Messages uniquement',off:'Désactivées'}[S.notif]),t({all:'Tout le monde',fol:'Abonnés',me:'Privé'}[S.priv]),t(S.voice==='ok'?'Activée':'Désactivée'),t(S.loc==='sel'?'Activée':'Désactivée'),null,Object.keys(S.linked).filter(k=>S.linked[k]).join(' · ')||'Google · Apple',null,t(S.tfa?'Activée':'Désactivée'),t({strict:'Strict',std:'Standard',off:'Désactivé'}[S.flt])][n];
+/* thème */
+const mq=matchMedia('(prefers-color-scheme: dark)');
+function applyTheme(){const e=S.theme==='system'?(mq.matches?'dark':'light'):S.theme;R.dataset.theme=S.theme;R.dataset.eff=e;let m=document.querySelector('meta[name=theme-color]');if(!m){m=document.createElement('meta');m.name='theme-color';document.head.appendChild(m)}m.content=e==='light'?'#f5f5f2':'#171816';try{worldMapInstance&&worldMapInstance.setStyle('https://tiles.openfreemap.org/styles/'+(e==='light'?'positron':'dark'))}catch(_){}}
+mq.addEventListener&&mq.addEventListener('change',()=>{if(S.theme==='system')applyTheme()});
+/* traduction de l’interface */
+const TX=new WeakMap(),obs=new MutationObserver(()=>{clearTimeout(tm);tm=setTimeout(tr,30)});
+function rows(){document.querySelectorAll('[data-setting]').forEach(b=>{const s=b.closest('.feature-row')?.querySelector('small'),v=VAL(+b.dataset.setting);if(s&&v&&s.textContent!==v)s.textContent=v})}
+function tr(){obs.disconnect();
+ const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:n=>/^(SCRIPT|STYLE)$/.test(n.parentNode.nodeName)?2:1});let n;
+ while(n=w.nextNode()){const s=n.nodeValue,k=s.trim();if(!k)continue;const r=TX.get(n),f=r&&r.o===s?r.f:k,v=s.match(/^\s*/)[0]+t(f)+s.match(/\s*$/)[0];if(v!==s)n.nodeValue=v;TX.set(n,{f,o:v})}
+ document.querySelectorAll('[placeholder],[aria-label],[title]').forEach(e=>['placeholder','aria-label','title'].forEach(a=>{const x=e.getAttribute(a);if(x==null)return;const m=e.__a||(e.__a={}),f=m[a]&&m[a].o===x?m[a].f:x,v=t(f);if(v!==x)e.setAttribute(a,v);m[a]={f,o:v}}));
+ rows();obs.observe(document.body,{childList:true,subtree:true})}
+function applyAll(){applyTheme();R.lang=S.lang;R.dataset.notif=S.notif;tr()}
+/* panneaux */
+const CK=ic('check');
+const op=(k,l,on,sub)=>`<button class="sx-opt${on?' on':''}" data-sx="${k}"><span>${t(l)}${sub?`<small>${sub}</small>`:''}</span><i class="ck">${CK}</i></button>`;
+const sw=(k,l,on)=>`<button class="sx-opt" data-sx="${k}"><span>${t(l)}</span><i class="sx-sw${on?' on':''}"></i><svg hidden></svg></button>`;
+const go=(k,l,i)=>`<button class="sx-opt" data-sx="${k}"><span>${t(l)}</span>${ic(i)}</button>`;
+const tx=s=>`<p class="consent-note">${s}</p>`;
+function body(){const n=cur;
+ if(sub==='mem')return PL.map((p,i)=>`<div class="sx-opt"><span>${p[0]}<small>${p[1]} souvenirs</small></span><button class="feature-btn" data-sx="memdel:${i}">${ic('trash')}${t('Supprimer')}</button></div>`).join('');
+ if(sub==='help')return tx('Comment publier ? Touche + dans la barre du bas. Comment traduire ? Touche le badge de langue d’un message. Comment changer de thème ? Paramètres › Thème. Un problème ? Utilise Signaler dans Paramètres.');
+ if(sub==='terms')return tx('Tu restes propriétaire de tes souvenirs. Ta voix n’est utilisée qu’avec ton accord explicite. Les contenus illégaux ou haineux sont retirés. Tu peux supprimer ton compte à tout moment.');
+ if(n===-2)return RS.map((r,i)=>go('rep:'+i,r,'flag')).join('');
+ if(n===-3)return tx('Action définitive : les réglages et données enregistrés sur cet appareil seront effacés. Écris SUPPRIMER pour confirmer.')+`<input id="sxDel" autocomplete="off" placeholder="SUPPRIMER"><button class="feature-btn dark" id="sxDelGo" data-sx="del" disabled style="width:100%">${ic('trash')}${t('Supprimer mon compte')}</button>`;
+ if(n===0)return Object.keys(LN).map(c=>op('lang:'+c,LN[c],S.lang===c)).join('');
+ if(n===1)return CO.map((c,i)=>op('country:'+i,c,S.country===i)).join('');
+ if(n===2)return[['light','Clair'],['dark','Sombre'],['system','Selon le téléphone']].map(([k,l])=>op('theme:'+k,l,S.theme===k)).join('');
+ if(n===3)return[['all','Toutes les notifications'],['msg','Messages uniquement'],['off','Désactivées']].map(([k,l])=>op('notif:'+k,l,S.notif===k)).join('');
+ if(n===4)return[['all','Tout le monde'],['fol','Abonnés'],['me','Privé']].map(([k,l])=>op('priv:'+k,l,S.priv===k)).join('')+sw('online','Afficher mon statut en ligne',S.online);
+ if(n===5)return op('voice:ok','Autoriser ma voix avec consentement',S.voice==='ok')+op('voice:no','Ne pas utiliser ma voix',S.voice==='no')+tx('Ta voix n’est jamais utilisée sans ton accord explicite.');
+ if(n===6)return op('loc:sel','Associer les lieux sélectionnés',S.loc==='sel')+op('loc:none','Ne partager aucun lieu',S.loc==='none')+go('geo','Utiliser ma position','locate');
+ if(n===7)return go('view:souv','Voir mes souvenirs','pin')+go('view:mem','Gérer les souvenirs','trash');
+ if(n===8)return['Google','Apple'].map(k=>sw('link:'+k,k,S.linked[k])).join('');
+ if(n===9)return go('view:help','Centre d’aide','help')+go('view:terms','Conditions d’utilisation','book');
+ if(n===10)return sw('tfa','Vérification en deux étapes',S.tfa)+sw('alert','Alertes de connexion',S.alert)+op('verif','Vérification du compte',S.verif,S.verif?'Demande envoyée':'Non vérifié');
+ if(n===11)return[['strict','Strict'],['std','Standard'],['off','Désactivé']].map(([k,l])=>op('flt:'+k,l,S.flt===k)).join('')+tx('Utilisateurs bloqués')+['Camila','Kenji','Amara','Groupe Erasmus'].map(u=>sw('blk:'+u,u,S.blocked.includes(u))).join('')+tx('Historique des signalements')+(S.reports.length?S.reports.map(r=>`<div class="sx-opt"><span>${r.r}<small>${r.d}</small></span></div>`).join(''):tx('Aucun signalement.'));
+ return''}
+function render(){const T=cur===-2?'Signaler':cur===-3?'Supprimer mon compte':LAB[cur];$('#sh').innerHTML=`<div class="edh"><button class="ic" data-sx="${sub?'back':'close'}">${ic(sub?'chevL':'close')}</button><b>${t(T)}</b><span style="width:42px"></span></div><div class="sx-body">${body()}</div>`;const s=$('#sheet');s.classList.add('on');s.onclick=e=>{if(e.target===s)s.classList.remove('on')};$('#sh').onclick=null}
+document.addEventListener('input',e=>{if(e.target.id==='sxDel')$('#sxDelGo').disabled=e.target.value.trim()!=='SUPPRIMER'},true);
+document.addEventListener('click',e=>{const b=e.target.closest('[data-setting],[data-report],[data-delete-account],[data-sx]');if(!b||b.closest('#shorts'))return;e.stopImmediatePropagation();e.preventDefault();const d=b.dataset,close=()=>$('#sheet').classList.remove('on');
+ if(d.setting!==undefined){cur=+d.setting;sub='';return render()}
+ if(d.report!==undefined){cur=-2;sub='';return render()}
+ if(d.deleteAccount!==undefined){cur=-3;sub='';return render()}
+ const[a,v]=d.sx.split(':');
+ if(a==='close')return close();
+ if(a==='back'){sub='';return render()}
+ if(a==='view'){if(v==='souv'){close();show('places');return}sub=v;return render()}
+ if(a==='geo'){navigator.geolocation?navigator.geolocation.getCurrentPosition(()=>toast('Position activée'),()=>toast('Autorisation refusée')):toast('Position indisponible');return}
+ if(a==='rep'){S.reports.push({r:RS[+v],d:new Date().toLocaleDateString(S.lang)});save();close();return toast('Merci, ton signalement a été envoyé')}
+ if(a==='del'){if($('#sxDel').value.trim()!=='SUPPRIMER')return;try{localStorage.removeItem(KEY);localStorage.removeItem('chatink-theme')}catch(_){}S=JSON.parse(JSON.stringify(D));applyAll();close();show('home');return toast('Données locales effacées')}
+ if(a==='lang')S.lang=v;else if(a==='country')S.country=+v;
+ else if(['theme','notif','priv','voice','loc','flt'].includes(a))S[a]=v;
+ else if(['online','tfa','alert'].includes(a))S[a]=S[a]?0:1;
+ else if(a==='verif')S.verif=1;
+ else if(a==='link')S.linked[v]=!S.linked[v];
+ else if(a==='blk'){const i=S.blocked.indexOf(v);i<0?S.blocked.push(v):S.blocked.splice(i,1)}
+ else if(a==='memdel'){S.mz.push(+v);PL[+v][1]=0}
+ save();applyAll();render();toast(t('Enregistré'))},true);
+S.mz.forEach(i=>PL[i]&&(PL[i][1]=0));
+applyAll();
+})();
+</script>
+
+<style id="chatink-live-style">
+#ciLiveLaunch,#ciInstall{position:fixed;right:14px;z-index:10000;border:0;border-radius:999px;padding:11px 16px;font:600 13px Poppins,Arial,sans-serif;box-shadow:0 8px 26px #0005;cursor:pointer}
+#ciLiveLaunch{top:14px;background:#8de0b2;color:#10251b}
+#ciInstall{top:62px;background:#fff;color:#20251f}
+#ciLive{position:fixed;inset:0;z-index:20000;background:#101310;color:#f4f7f4;font:14px Poppins,Arial,sans-serif;display:none}
+#ciLive.on{display:flex;flex-direction:column}
+#ciLive *{box-sizing:border-box}
+#ciLive .ci-head{height:62px;flex:none;display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid #ffffff19;background:#181d19}
+#ciLive .ci-head strong{font-size:17px}
+#ciLive .ci-head button,#ciLive button{cursor:pointer}
+#ciLive .ci-close{margin-left:auto;background:#29332b;border:0;color:#fff;border-radius:10px;padding:9px 12px}
+#ciLive .ci-layout{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:0;flex:1}
+#ciLive .ci-side{border-right:1px solid #ffffff19;padding:14px;overflow:auto}
+#ciLive .ci-main{min-width:0;display:flex;flex-direction:column;min-height:0}
+#ciLive input,#ciLive textarea{width:100%;border:1px solid #48544a;background:#1d241f;color:#fff;border-radius:10px;padding:10px;font:inherit}
+#ciLive .ci-btn{border:0;border-radius:10px;background:#8de0b2;color:#10251b;padding:10px 14px;font-weight:700}
+#ciLive .ci-muted{color:#9eaaa0;font-size:12px}
+#ciLive .ci-user,#ciLive .ci-conv{width:100%;text-align:left;border:1px solid #ffffff1a;background:#1d241f;color:#fff;border-radius:12px;padding:11px;margin:7px 0}
+#ciLive .ci-conv small{display:block;color:#9eaaa0;margin-top:3px}
+#ciLive .ci-profile{padding:12px;border:1px solid #ffffff1a;border-radius:12px;margin-top:14px}
+#ciLive .ci-msgs{flex:1;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:10px}
+#ciLive .ci-bubble{max-width:min(620px,86%);padding:11px 13px;border-radius:15px;background:#26312a;align-self:flex-start;overflow-wrap:anywhere}
+#ciLive .ci-bubble.me{align-self:flex-end;background:#285b42}
+#ciLive .ci-bubble small{display:block;color:#bec9bf;font-size:10px;margin-top:6px}
+#ciLive .ci-attach{display:block;background:#1c2820;border:1px solid #54745f;color:#dff9e8;padding:8px 10px;border-radius:9px;margin-top:8px}
+#ciLive .ci-compose{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;padding:12px;border-top:1px solid #ffffff19;background:#181d19}
+#ciLive .ci-compose textarea{resize:none;min-height:44px;max-height:110px}
+#ciLive .ci-status{padding:7px 14px;color:#9eaaa0;font-size:11px}
+#ciLive .ci-auth{margin:auto;width:min(480px,calc(100% - 28px));background:#1b221d;padding:22px;border:1px solid #ffffff25;border-radius:18px;box-shadow:0 25px 80px #0009}
+#ciLive .ci-auth h2{margin:0 0 8px}
+#ciLive .ci-auth label{display:block;margin:12px 0 5px}
+#ciLive .ci-auth .ci-btn{width:100%;margin-top:10px}
+#ciLive .ci-auth .ci-secondary{background:#303a32;color:#fff}
+#ciLive .ci-error{color:#ffb4ac;white-space:pre-wrap;margin-top:10px}
+#ciLive .ci-tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+#ciLive .ci-tools button{border:0;border-radius:8px;padding:6px 9px;background:#2d3830;color:#fff}
+@media(max-width:700px){
+ #ciLive .ci-layout{grid-template-columns:1fr}
+ #ciLive .ci-side{max-height:38vh;border-right:0;border-bottom:1px solid #ffffff19}
+ #ciLive .ci-main{min-height:45vh}
+ #ciLive .ci-head{height:54px}
+ #ciLive .ci-compose{grid-template-columns:minmax(0,1fr) auto}
+ #ciLive .ci-compose #ciAttach{grid-column:1/-1}
+}
+</style>
+<button id="ciLiveLaunch" type="button">Messagerie Chat Ink</button>
+<button id="ciInstall" type="button">Installer l’application</button>
+<div id="ciLive" aria-modal="true" role="dialog" aria-label="Messagerie Chat Ink">
+ <div class="ci-head"><strong>Chat Ink · Messagerie</strong><span id="ciWho" class="ci-muted">Non connecté</span><button class="ci-close" id="ciClose">Fermer</button></div>
+ <div id="ciAuthPanel" class="ci-auth">
+  <h2>Bienvenue sur Chat Ink</h2>
+  <p class="ci-muted">Connecte-toi avec ton compte CRYPT ou crée un compte Chat Ink indépendant.</p>
+  <label>Identifiant CRYPT (e-mail ou code INK)</label><input id="ciCryptId" autocomplete="username" placeholder="E-mail ou INK_…">
+  <label>Mot de passe CRYPT</label><input id="ciCryptPassword" type="password" autocomplete="current-password">
+  <button id="ciCryptLogin" class="ci-btn">Continuer avec CRYPT</button>
+  <div style="height:1px;background:#ffffff20;margin:18px 0"></div>
+  <label>E-mail pour Chat Ink uniquement</label><input id="ciEmail" type="email" autocomplete="email" placeholder="nom@exemple.com">
+  <label>Mot de passe</label><input id="ciPassword" type="password" minlength="10" autocomplete="new-password" placeholder="8 caractères minimum">
+  <button id="ciChatLogin" class="ci-btn ci-secondary">Se connecter à Chat Ink</button>
+  <button id="ciChatRegister" class="ci-btn ci-secondary">Créer un compte Chat Ink</button>
+  <div id="ciAuthError" class="ci-error" role="alert"></div>
+ </div>
+ <div id="ciWorkspace" class="ci-layout" hidden>
+  <aside class="ci-side">
+   <label>Rechercher un nom d’utilisateur</label>
+   <input id="ciSearch" placeholder="ex. gaby_01" autocomplete="off">
+   <div id="ciSearchResults"></div>
+   <h3>Conversations</h3>
+   <div id="ciConversations"></div>
+   <div class="ci-profile">
+    <div class="ci-muted">Mon profil public</div>
+    <label>Nom d’utilisateur</label><input id="ciUsername" maxlength="30">
+    <label>Nom affiché</label><input id="ciDisplayName" maxlength="80">
+    <button id="ciSaveProfile" class="ci-btn" style="margin-top:8px">Enregistrer mon profil</button>
+    <button id="ciSignOut" class="ci-btn ci-secondary" style="margin-top:8px;width:100%">Déconnexion</button>
+   </div>
+  </aside>
+  <section class="ci-main">
+   <div class="ci-head" style="height:auto"><b id="ciConversationTitle">Choisis une conversation</b></div>
+   <div id="ciMessages" class="ci-msgs"><div class="ci-muted">Recherche un utilisateur pour commencer une conversation privée.</div></div>
+   <div class="ci-status" id="ciStatus">Les messages sont synchronisés avec Llink.</div>
+   <div class="ci-compose">
+    <div><textarea id="ciText" placeholder="Écris un message…" rows="1"></textarea><div class="ci-tools"><button type="button" data-ci-emoji="😀">😀</button><button type="button" data-ci-emoji="😂">😂</button><button type="button" data-ci-emoji="❤️">❤️</button><button type="button" data-ci-emoji="🙏">🙏</button><button type="button" data-ci-emoji="🔥">🔥</button></div></div>
+    <button id="ciAttach" class="ci-btn" type="button">Joindre</button>
+    <button id="ciSend" class="ci-btn" type="button">Envoyer</button>
+    <input id="ciFile" type="file" multiple hidden>
+   </div>
+  </section>
+ </div>
+</div>
+<script type="module" id="chatink-live-app">
+const API="https://llink-usz9.onrender.com";
+const MANAGE="https://manageink.onrender.com";
+const STORE_KEY="chatink-crypt-token";
+const $=id=>document.getElementById(id);
+let liveToken=sessionStorage.getItem(STORE_KEY)||"";
+let liveAuthType=sessionStorage.getItem("chatink-token-type")||"crypt";
+let currentProfile=null,currentConversation=null,pollHandle=null,searchDelay=null;
+let firebaseAuth=null,firebaseSdk=null;
+const headers=()=>({"Content-Type":"application/json","Authorization":"Bearer "+liveToken});
+async function api(path,options={}){
+ if(liveAuthType==="firebase"){
+  await initFirebase();
+  if(!firebaseAuth.currentUser)throw new Error("Reconnecte-toi à ton compte Chat Ink.");
+  liveToken=await firebaseAuth.currentUser.getIdToken();
+  sessionStorage.setItem(STORE_KEY,liveToken);
+ }
+ const response=await fetch(API+path,{...options,headers:{...headers(),...(options.headers||{})},cache:"no-store"});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.detail||"Le serveur Chat Ink est momentanément indisponible.");
+ return data;
+}
+function errorTo(el,message){$(el).textContent=message||"Une erreur est survenue."}
+function showLive(){ $("ciLive").classList.add("on"); if(!liveToken){$("ciAuthPanel").hidden=false;$("ciWorkspace").hidden=true;} }
+function closeLive(){ $("ciLive").classList.remove("on");if(pollHandle){clearInterval(pollHandle);pollHandle=null;} }
+function setToken(value,type="crypt"){liveToken=value;liveAuthType=type;sessionStorage.setItem(STORE_KEY,value);sessionStorage.setItem("chatink-token-type",type);}
+function clearToken(){liveToken="";sessionStorage.removeItem(STORE_KEY);sessionStorage.removeItem("chatink-token-type");liveAuthType="crypt";currentProfile=null;currentConversation=null;if(firebaseAuth&&firebaseSdk)firebaseSdk.signOut(firebaseAuth).catch(()=>{});}
+async function initFirebase(){
+ if(firebaseAuth)return;
+ const [{initializeApp,getApps},{getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged}] = await Promise.all([
+  import("https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js"),
+  import("https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js")
+ ]);
+ firebaseSdk={createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged};
+ const config={apiKey:"AIzaSyDJPf1206nZjpw58OOnCpX4Gq9YFFQ0nUU",authDomain:"llink-ee40e.firebaseapp.com",projectId:"llink-ee40e"};
+ const app=getApps().length?getApps()[0]:initializeApp(config);
+ firebaseAuth=getAuth(app);
+ if(liveAuthType==="firebase"){
+  await new Promise((resolve,reject)=>{
+   const unsub=firebaseSdk.onAuthStateChanged(firebaseAuth,user=>{unsub();user?resolve(user):reject(new Error("Session Chat Ink expirée. Reconnecte-toi."));},reject);
+  });
+ }
+}
+async function connectWithCrypt(){
+ errorTo("ciAuthError","");
+ const identifier=$("ciCryptId").value.trim(),password=$("ciCryptPassword").value;
+ if(!identifier||!password)throw new Error("Saisis ton identifiant et ton mot de passe CRYPT.");
+ const response=await fetch(MANAGE+"/api/chatink/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({identifier,password}),cache:"no-store"});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.detail||"Connexion CRYPT refusée.");
+ setToken(data.access_token);
+ await openWorkspace();
+}
+async function connectWithChatInk(create){
+ errorTo("ciAuthError","");
+ const email=$("ciEmail").value.trim(),password=$("ciPassword").value;
+ if(!email||!password)throw new Error("Saisis ton e-mail et ton mot de passe.");
+ const endpoint=create?"/api/chatink/auth/register":"/api/chatink/auth/login";
+ const body=create
+  ? {email,password,display_name:(email.split("@")[0]||"Utilisateur").slice(0,80)}
+  : {identifier:email,password};
+ const response=await fetch(API+endpoint,{
+  method:"POST",headers:{"Content-Type":"application/json"},
+  body:JSON.stringify(body),cache:"no-store"
+ });
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.detail||"Connexion Chat Ink impossible.");
+ setToken(data.access_token,"local");
+ await openWorkspace();
+}
+function formatDate(value){try{return new Date(value).toLocaleString()}catch(_){return""}}
+async function openWorkspace(){
+ const data=await api("/api/chatink/profile");
+ currentProfile=data.profile;
+ $("ciAuthPanel").hidden=true;$("ciWorkspace").hidden=false;
+ $("ciWho").textContent=currentProfile.display_name||currentProfile.username;
+ $("ciUsername").value=currentProfile.username||"";
+ $("ciDisplayName").value=currentProfile.display_name||"";
+ await loadConversations();
+ if(pollHandle)clearInterval(pollHandle);
+ pollHandle=setInterval(()=>{loadConversations().catch(()=>{});if(currentConversation)loadMessages().catch(()=>{})},4000);
+}
+async function loadConversations(){
+ const data=await api("/api/chatink/conversations");
+ const host=$("ciConversations");host.innerHTML="";
+ for(const conv of data.conversations||[]){
+  const other=(conv.participants||[]).find(id=>id!==currentProfile.uid);
+  const label=conv.participant_profiles?.[other]||{};
+  const button=document.createElement("button");button.className="ci-conv";
+  button.innerHTML="<b></b><small></small>";
+  button.querySelector("b").textContent=label.display_name||label.username||"Conversation";
+  button.querySelector("small").textContent=conv.last_message||"Nouvelle conversation";
+  button.onclick=()=>openConversation(conv.id,label);
+  host.appendChild(button);
+ }
+}
+async function searchUsers(){
+ const q=$("ciSearch").value.trim();$("ciSearchResults").innerHTML="";
+ if(q.length<2)return;
+ const data=await api("/api/chatink/users?q="+encodeURIComponent(q));
+ for(const item of data.users||[]){
+  const button=document.createElement("button");button.className="ci-user";
+  button.textContent=(item.display_name||item.username)+" · @"+item.username;
+  button.onclick=async()=>{try{const result=await api("/api/chatink/conversations",{method:"POST",body:JSON.stringify({username:item.username})});await loadConversations();await openConversation(result.conversation_id,item)}catch(e){$("ciStatus").textContent=e.message}};
+  $("ciSearchResults").appendChild(button);
+ }
+ if(!$("ciSearchResults").children.length)$("ciSearchResults").textContent="Aucun utilisateur trouvé.";
+}
+async function openConversation(id,label){
+ currentConversation=id;
+ $("ciConversationTitle").textContent=label.display_name||label.username||"Conversation privée";
+ await loadMessages();
+}
+function safeText(s){return String(s??"")}
+async function loadMessages(){
+ if(!currentConversation)return;
+ const data=await api("/api/chatink/conversations/"+currentConversation+"/messages?limit=100");
+ const host=$("ciMessages");host.innerHTML="";
+ for(const msg of data.messages||[]){
+  const box=document.createElement("div");box.className="ci-bubble"+(msg.sender_uid===currentProfile.uid?" me":"");
+  const content=document.createElement("div");content.textContent=safeText(msg.text);box.appendChild(content);
+  for(const file of msg.attachments||[]){
+   if(file.deleted){const gone=document.createElement("small");gone.textContent="Fichier livré et supprimé du stockage.";box.appendChild(gone);continue;}
+   if(file.download_url){
+    const b=document.createElement("button");b.className="ci-attach";b.textContent="Télécharger : "+file.filename+" ("+(Number(file.size)/1048576).toFixed(2)+" Mo)";
+    b.onclick=()=>downloadAttachment(msg.id,file,b);box.appendChild(b);
+   } else {
+    const note=document.createElement("small");note.textContent="Pièce jointe en attente ou déjà supprimée.";box.appendChild(note);
+   }
+  }
+  const time=document.createElement("small");time.textContent=(msg.sender_name||"Utilisateur")+" · "+formatDate(msg.created_at);box.appendChild(time);
+  host.appendChild(box);
+ }
+ host.scrollTop=host.scrollHeight;
+}
+async function downloadAttachment(messageId,file,button){
+ button.disabled=true;button.textContent="Réception du fichier…";
+ try{
+  const response=await fetch(file.download_url);if(!response.ok)throw new Error("Téléchargement impossible.");
+  if(window.showSaveFilePicker && response.body){
+   const handle=await window.showSaveFilePicker({suggestedName:file.filename||"fichier"});
+   const writable=await handle.createWritable();
+   await response.body.pipeTo(writable);
+  }else{
+   const blob=await response.blob();
+   const url=URL.createObjectURL(blob),a=document.createElement("a");
+   a.href=url;a.download=file.filename||"fichier";document.body.appendChild(a);a.click();a.remove();
+   setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }
+  await api("/api/chatink/conversations/"+currentConversation+"/messages/"+messageId+"/delivered",{method:"POST"});
+  button.textContent="Reçu · supprimé du serveur";
+  await loadMessages();
+ }catch(e){button.disabled=false;button.textContent="Réessayer : "+(file.filename||"fichier");$("ciStatus").textContent=e.message;}
+}
+async function uploadOne(file){
+ const session=await api("/api/chatink/attachments/upload-session",{method:"POST",body:JSON.stringify({
+  conversation_id:currentConversation,filename:file.name,content_type:file.type||"application/octet-stream",size:file.size
+ })});
+ const chunkSize=session.chunk_size||8388608;let offset=0,failures=0;
+ while(offset<file.size){
+  const end=Math.min(offset+chunkSize,file.size)-1;
+  const part=file.slice(offset,end+1);
+  try{
+   const response=await fetch(session.upload_url,{method:"PUT",headers:{"Content-Range":"bytes "+offset+"-"+end+"/"+file.size},body:part});
+   if(response.status===308){
+    const range=response.headers.get("Range");
+    offset=range?Math.min(file.size,Number(range.split("-").pop())+1):end+1;
+   }else if(response.ok){offset=end+1;}
+   else if(response.status>=500)throw new Error("Serveur de stockage temporairement indisponible.");
+   else throw new Error("Échec du transfert ("+response.status+").");
+   failures=0;
+   $("ciStatus").textContent="Envoi : "+Math.round(offset/file.size*100)+" %";
+  }catch(error){
+   failures++;
+   if(failures>4)throw error;
+   await new Promise(resolve=>setTimeout(resolve,Math.min(1500*failures,6000)));
+   const probe=await fetch(session.upload_url,{method:"PUT",headers:{"Content-Range":"bytes */"+file.size}});
+   if(probe.status===308){
+    const range=probe.headers.get("Range");
+    offset=range?Math.min(file.size,Number(range.split("-").pop())+1):offset;
+   }else if(probe.ok){offset=file.size;}
+   else throw error;
+  }
+ }
+ return session.attachment_id;
+}
+async function sendMessage(){
+ if(!currentConversation)throw new Error("Ouvre d'abord une conversation.");
+ const text=$("ciText").value.trim(),files=Array.from($("ciFile").files||[]);
+ if(!text&&!files.length)return;
+ $("ciSend").disabled=true;
+ try{
+  const attachments=[];
+  for(const file of files)attachments.push(await uploadOne(file));
+  await api("/api/chatink/conversations/"+currentConversation+"/messages",{method:"POST",body:JSON.stringify({text,attachments})});
+  $("ciText").value="";$("ciFile").value="";$("ciStatus").textContent="Message envoyé.";
+  await loadMessages();await loadConversations();
+ }finally{$("ciSend").disabled=false;}
+}
+async function saveProfile(){
+ const profile=await api("/api/chatink/profile",{method:"PUT",body:JSON.stringify({
+  username:$("ciUsername").value.trim(),display_name:$("ciDisplayName").value.trim(),bio:""
+ })});
+ currentProfile=profile.profile;$("ciWho").textContent=currentProfile.display_name+" · @"+currentProfile.username;
+ $("ciStatus").textContent="Profil enregistré.";
+}
+$("ciLiveLaunch").addEventListener("click",()=>{showLive();if(liveToken)openWorkspace().catch(e=>{clearToken();$("ciAuthPanel").hidden=false;errorTo("ciAuthError",e.message)})});
+$("ciClose").addEventListener("click",closeLive);
+$("ciCryptLogin").addEventListener("click",()=>connectWithCrypt().catch(e=>errorTo("ciAuthError",e.message)));
+$("ciChatLogin").addEventListener("click",()=>connectWithChatInk(false).catch(e=>errorTo("ciAuthError",e.message)));
+$("ciChatRegister").addEventListener("click",()=>connectWithChatInk(true).catch(e=>errorTo("ciAuthError",e.message)));
+$("ciSearch").addEventListener("input",()=>{clearTimeout(searchDelay);searchDelay=setTimeout(()=>searchUsers().catch(e=>$("ciStatus").textContent=e.message),250)});
+$("ciSend").addEventListener("click",()=>sendMessage().catch(e=>$("ciStatus").textContent=e.message));
+$("ciAttach").addEventListener("click",()=>$("ciFile").click());
+$("ciSaveProfile").addEventListener("click",()=>saveProfile().catch(e=>$("ciStatus").textContent=e.message));
+$("ciSignOut").addEventListener("click",()=>{clearToken();if(pollHandle)clearInterval(pollHandle);$("ciWorkspace").hidden=true;$("ciAuthPanel").hidden=false;$("ciWho").textContent="Déconnecté";});
+$("ciText").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage().catch(err=>$("ciStatus").textContent=err.message)}});
+document.querySelectorAll("[data-ci-emoji]").forEach(b=>b.addEventListener("click",()=>{$("ciText").value+=$("ciText").value?" "+b.dataset.ciEmoji:b.dataset.ciEmoji;$("ciText").focus()}));
+$("ciInstall").addEventListener("click",async()=>{
+ if(window.ciInstallPrompt){window.ciInstallPrompt.prompt();await window.ciInstallPrompt.userChoice;window.ciInstallPrompt=null;return;}
+ alert(/iPhone|iPad|iPod/.test(navigator.userAgent)?"Sur Safari : touche Partager, puis « Sur l’écran d’accueil ».":"Dans Chrome : ouvre le menu ⋮ puis choisis « Installer l’application » ou « Ajouter à l’écran d’accueil ».");
+});
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();window.ciInstallPrompt=e;$("ciInstall").style.display="block"});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(e=>console.warn("Chat Ink PWA",e));
+if(liveToken){showLive();openWorkspace().catch(()=>{clearToken();$("ciAuthPanel").hidden=false})}
+</script>
+
+</body></html>

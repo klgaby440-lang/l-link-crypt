@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "Chat Ink",
+  "short_name": "Chat Ink",
+  "description": "Réseau social et messagerie privée de CRYPT.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#101310",
+  "theme_color": "#171816",
+  "icons": [
+    {
+      "src": "./icons/chatink.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/chatink.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
