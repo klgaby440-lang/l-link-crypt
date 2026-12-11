@@ -490,7 +490,7 @@ function syncPage(){
   else renderMessagesPage();
  }else if(title==="Profil"){
   if(!root.querySelector(".ci-my-profile-page"))renderMyProfileEditor();
- }else if(document.querySelector(".top.home-head")&&!root.querySelector(".ci-profile-page,.ci-my-profile-page"))ensureHomeSearch();
+ }else if(document.querySelector(".top.home-head")&&!root.querySelector(".ci-profile-page,.ci-my-profile-page,.ci-chat-page,.ci-messages-page"))ensureHomeSearch();
 }
 let observer=null;
 function startObserver(){
