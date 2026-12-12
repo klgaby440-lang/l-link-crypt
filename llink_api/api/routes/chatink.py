@@ -770,7 +770,9 @@ async def list_chatink_messages(
     conv_ref, _ = _conversation_ref(db, conversation_id, _uid(user))
     _cleanup_expired(db)
     safe_limit = max(1, min(limit, 100))
-    rows = conv_ref.collection("messages").order_by("created_at").limit(safe_limit).stream()
+    # Lire le dernier bloc de messages pour les longues conversations.
+    rows = list(conv_ref.collection("messages").order_by("created_at", direction="DESCENDING").limit(safe_limit).stream())
+    rows.reverse()  # l'interface affiche les messages du plus ancien au plus récent
     items = []
     try:
         bucket = _bucket()
