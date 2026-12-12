@@ -542,33 +542,63 @@ async def get_chatink_feed(
     request: Request,
     limit: int = 30,
     category: str | None = None,
+    feed: str = "for_you",
+    cursor: str | None = None,
     user: dict = Depends(require_authenticated_user),
     db: Any | None = Depends(get_db),
 ):
     db = _require_db(db)
     await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_posts")
     uid = _uid(user)
+    if feed not in {"for_you", "following"}:
+        raise HTTPException(status_code=422, detail="Type de fil invalide.")
+    page_size = max(1, min(limit, 60))
+    posts_ref = db.collection("chatink_posts")
+    query = posts_ref.order_by("created_at", direction="DESCENDING")
+    if cursor:
+        if len(cursor) > 128:
+            raise HTTPException(status_code=422, detail="Curseur de pagination invalide.")
+        cursor_snapshot = posts_ref.document(cursor).get()
+        if not cursor_snapshot.exists:
+            raise HTTPException(status_code=400, detail="Curseur de pagination expiré. Actualise le fil.")
+        query = query.start_after(cursor_snapshot)
+
+    # On parcourt un lot borné, puis on applique les règles d'accès avant de
+    # construire la page. La pagination repart du dernier élément livré, ou du
+    # dernier document parcouru si le lot ne contient pas assez de publications visibles.
+    scanned_rows = list(query.limit(300).stream())
     viewer_settings = db.collection("chatink_settings").document(uid).get().to_dict() or {}
-    # Récupérer d'abord les publications les plus récentes : limit() seul pouvait
-    # figer le fil sur un ancien bloc de documents Firestore.
-    rows = db.collection("chatink_posts").order_by("created_at", direction="DESCENDING").limit(300).stream()
-    items = []
     following_rows = db.collection("chatink_profiles").document(uid).collection("following").limit(500).stream()
     following = {row.id for row in following_rows}
-    for row in rows:
+    visible_rows = []
+    for row in scanned_rows:
         post = row.to_dict() or {}
         if category and category != "all" and str(post.get("category") or "all") != category:
             continue
         author_uid = str(post.get("author_uid") or "")
-        community_id = post.get("community_id")
-        visible = post.get("visibility", "public") == "public" or author_uid == uid or author_uid in following
-        if community_id:
-            membership = db.collection("chatink_communities").document(str(community_id)).collection("members").document(uid).get()
-            visible = visible and membership.exists
-        if visible and _post_visible_to(db, post, uid, viewer_settings):
-            items.append(row)
-    items.sort(key=lambda row: (row.to_dict() or {}).get("created_at") or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
-    return {"posts": [_post_view(db, row, uid) for row in items[:max(1, min(limit, 60))]]}
+        if feed == "following":
+            in_feed = author_uid == uid or author_uid in following
+        else:
+            in_feed = post.get("visibility", "public") == "public" or author_uid == uid or author_uid in following
+        if in_feed and _post_visible_to(db, post, uid, viewer_settings):
+            visible_rows.append(row)
+
+    page_rows = visible_rows[:page_size]
+    if len(visible_rows) > page_size:
+        next_cursor = page_rows[-1].id
+        has_more = True
+    elif len(scanned_rows) == 300:
+        next_cursor = scanned_rows[-1].id
+        has_more = True
+    else:
+        next_cursor = None
+        has_more = False
+
+    return {
+        "posts": [_post_view(db, row, uid) for row in page_rows],
+        "next_cursor": next_cursor,
+        "has_more": has_more,
+    }
 
 
 @router.get("/users/{username}/posts")
@@ -998,20 +1028,53 @@ async def set_chatink_presence_offline(
 async def list_chatink_saved_posts(
     request: Request,
     limit: int = 60,
+    category: str | None = None,
+    cursor: str | None = None,
     user: dict = Depends(require_authenticated_user),
     db: Any | None = Depends(get_db),
 ):
     db = _require_db(db)
     await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_saved")
     uid = _uid(user)
-    rows = db.collection("chatink_profiles").document(uid).collection("saved_posts").limit(max(1, min(limit, 100))).stream()
+    saved_ref = db.collection("chatink_profiles").document(uid).collection("saved_posts")
+    query = saved_ref.order_by("created_at", direction="DESCENDING")
+    if cursor:
+        if len(cursor) > 128:
+            raise HTTPException(status_code=422, detail="Curseur de pagination invalide.")
+        cursor_snapshot = saved_ref.document(cursor).get()
+        if not cursor_snapshot.exists:
+            raise HTTPException(status_code=400, detail="Curseur de pagination expiré. Actualise les enregistrements.")
+        query = query.start_after(cursor_snapshot)
+
+    page_size = max(1, min(limit, 60))
+    scanned_rows = list(query.limit(300).stream())
+    viewer_settings = db.collection("chatink_settings").document(uid).get().to_dict() or {}
     posts = []
-    for saved in rows:
+    last_delivered_cursor = None
+    for saved in scanned_rows:
         row = db.collection("chatink_posts").document(saved.id).get()
-        if row.exists and _post_visible_to(db, row.to_dict() or {}, uid):
-            posts.append(_post_view(db, row, uid))
-    posts.sort(key=lambda item: item.get("created_at") or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
-    return {"posts": posts}
+        if not row.exists:
+            continue
+        post = row.to_dict() or {}
+        if category and category != "all" and str(post.get("category") or "all") != category:
+            continue
+        if not _post_visible_to(db, post, uid, viewer_settings):
+            continue
+        posts.append(_post_view(db, row, uid))
+        last_delivered_cursor = saved.id
+        if len(posts) > page_size:
+            break
+
+    has_more = len(posts) > page_size or len(scanned_rows) == 300
+    if len(posts) > page_size:
+        posts = posts[:page_size]
+        next_cursor = posts[-1]["id"] if posts else None
+    elif len(scanned_rows) == 300:
+        next_cursor = scanned_rows[-1].id
+    else:
+        next_cursor = None
+
+    return {"posts": posts, "next_cursor": next_cursor, "has_more": has_more}
 
 
 @router.post("/posts/{post_id}/save")
