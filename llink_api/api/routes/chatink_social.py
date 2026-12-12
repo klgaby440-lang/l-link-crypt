@@ -183,7 +183,22 @@ def _count_user_posts(db: Any, uid: str) -> int:
     return sum(1 for _ in db.collection("chatink_posts").where("author_uid", "==", uid).limit(500).stream())
 
 
-def _post_visible_to(db: Any, post: dict, viewer_uid: str) -> bool:
+def _post_visible_to(
+    db: Any,
+    post: dict,
+    viewer_uid: str,
+    viewer_settings: dict | None = None,
+) -> bool:
+    # Le filtre sensible s'applique côté serveur à tous les écrans et points d'entrée.
+    if str(post.get("content_rating") or "normal") == "sensitive":
+        if viewer_settings is None:
+            viewer_settings = (
+                db.collection("chatink_settings").document(viewer_uid).get().to_dict() or {}
+                if db is not None else {}
+            )
+        if str(viewer_settings.get("flt") or "std") == "strict":
+            return False
+
     author_uid = str(post.get("author_uid") or "")
     visibility = str(post.get("visibility") or "public")
     if author_uid != viewer_uid:
@@ -533,7 +548,10 @@ async def get_chatink_feed(
     db = _require_db(db)
     await enforce_endpoint_quota(request=request, user=user, db=db, scope="chatink_posts")
     uid = _uid(user)
-    rows = db.collection("chatink_posts").limit(150).stream()
+    viewer_settings = db.collection("chatink_settings").document(uid).get().to_dict() or {}
+    # Récupérer d'abord les publications les plus récentes : limit() seul pouvait
+    # figer le fil sur un ancien bloc de documents Firestore.
+    rows = db.collection("chatink_posts").order_by("created_at", direction="DESCENDING").limit(300).stream()
     items = []
     following_rows = db.collection("chatink_profiles").document(uid).collection("following").limit(500).stream()
     following = {row.id for row in following_rows}
@@ -547,7 +565,7 @@ async def get_chatink_feed(
         if community_id:
             membership = db.collection("chatink_communities").document(str(community_id)).collection("members").document(uid).get()
             visible = visible and membership.exists
-        if visible and _post_visible_to(db, post, uid):
+        if visible and _post_visible_to(db, post, uid, viewer_settings):
             items.append(row)
     items.sort(key=lambda row: (row.to_dict() or {}).get("created_at") or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
     return {"posts": [_post_view(db, row, uid) for row in items[:max(1, min(limit, 60))]]}
@@ -628,7 +646,8 @@ async def list_chatink_post_comments(
         raise HTTPException(status_code=404, detail="Publication introuvable.")
     if not _post_visible_to(db, snap.to_dict() or {}, _uid(user)):
         raise HTTPException(status_code=403, detail="Tu ne peux pas voir cette publication.")
-    rows = list(ref.collection("comments").limit(100).stream())
+    rows = list(ref.collection("comments").order_by("created_at", direction="DESCENDING").limit(100).stream())
+    rows.reverse()  # afficher chronologiquement les 100 commentaires les plus récents
     result = []
     for row in rows:
         item = row.to_dict() or {}
@@ -857,7 +876,7 @@ async def get_chatink_call_signals(
     call = snap.to_dict() or {}
     if uid not in (call.get("participants") or []):
         raise HTTPException(status_code=403, detail="Tu ne participes pas à cet appel.")
-    rows = list(ref.collection("signals").limit(100).stream())
+    rows = list(ref.collection("signals").order_by("created_at", direction="DESCENDING").limit(100).stream())
     result = []
     for row in rows:
         item = row.to_dict() or {}
