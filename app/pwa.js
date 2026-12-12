@@ -1,6 +1,9 @@
 (() => {
   "use strict";
 
+  // La PWA concerne le navigateur uniquement : les wrappers Android/Windows gardent leur moteur natif.
+  if (window.LLINK_PLATFORM?.isNative) return;
+
   let deferredInstallPrompt = null;
   let installEntry = null;
 
