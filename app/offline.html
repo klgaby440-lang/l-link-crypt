@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#131314">
+  <title>Llink — Hors connexion</title>
+  <style>
+    :root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#131314;color:#f5f5f7}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 0%,#28252f 0%,#131314 58%)}
+    main{width:min(100%,520px);padding:34px;border:1px solid #37363e;border-radius:24px;background:#1d1e20;box-shadow:0 24px 80px #0005}
+    .mark{width:56px;height:56px;display:block;margin-bottom:26px}
+    h1{font-size:clamp(25px,5vw,34px);line-height:1.15;margin:0 0 14px;letter-spacing:-.035em}
+    p{color:#c2c0c8;line-height:1.65;margin:10px 0}
+    .note{margin-top:22px;padding:16px;border-radius:14px;background:#292a2e;color:#d8d6de;font-size:14px}
+    button{margin-top:24px;width:100%;min-height:46px;border:0;border-radius:12px;background:#f5f5f7;color:#17171a;font-weight:700;font-size:15px;cursor:pointer}
+    button:focus-visible{outline:3px solid #9b83ff;outline-offset:3px}
+  </style>
+</head>
+<body>
+  <main id="llink-offline">
+    <svg class="mark" viewBox="0 0 512 512" role="img" aria-label="Llink">
+      <rect width="512" height="512" rx="112" fill="#131314"/>
+      <g fill="none" stroke-width="24">
+        <circle cx="256" cy="128" r="62" stroke="#FF5733"/>
+        <circle cx="367" cy="192" r="62" stroke="#33FF57"/>
+        <circle cx="367" cy="320" r="62" stroke="#3357FF"/>
+        <circle cx="256" cy="384" r="62" stroke="#F333FF"/>
+        <circle cx="145" cy="320" r="62" stroke="#FFBD33"/>
+        <circle cx="145" cy="192" r="62" stroke="#33FFF3"/>
+      </g>
+      <circle cx="256" cy="256" r="44" fill="#F5F5F7"/>
+    </svg>
+    <h1>Llink est hors connexion</h1>
+    <p>La version web de Llink a besoin d’Internet pour charger ton espace de travail et utiliser les modes Work et Live.</p>
+    <p>Cette installation PWA ne conserve pas les conversations, les fichiers ni les réponses de l’IA dans le cache du navigateur.</p>
+    <div class="note">Pour utiliser le chat local hors connexion, installe la version native Android ou Windows et connecte-toi avec un compte Google. Work et Live nécessitent toujours Internet.</div>
+    <button type="button" onclick="location.reload()">Réessayer</button>
+  </main>
+</body>
+</html>
