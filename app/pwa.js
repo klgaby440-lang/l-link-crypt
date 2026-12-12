@@ -1,106 +1,120 @@
 (() => {
   "use strict";
 
-  // La PWA concerne le navigateur uniquement : les wrappers Android/Windows gardent leur moteur natif.
+  // La PWA concerne le navigateur uniquement : Android/Windows natifs gardent leur moteur local.
   if (window.LLINK_PLATFORM?.isNative) return;
 
-  let deferredInstallPrompt = null;
-  let installEntry = null;
-
-  const isStandalone = () =>
+  const standalone = () =>
     window.matchMedia("(display-mode: standalone)").matches ||
     window.navigator.standalone === true;
-
   const isIOS = () =>
     /iphone|ipad|ipod/i.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
-  function removeInstallEntry() {
-    if (installEntry) installEntry.remove();
-    installEntry = null;
+  let deferredPrompt = null;
+  let helpPanel = null;
+
+  const button = document.createElement("button");
+  button.id = "llink-pwa-install";
+  button.type = "button";
+  button.textContent = "Installer Llink";
+  button.setAttribute("aria-label", "Installer Llink sur cet appareil");
+  button.hidden = standalone();
+  button.style.cssText = [
+    "position:fixed", "right:16px", "bottom:calc(env(safe-area-inset-bottom, 0px) + 86px)",
+    "z-index:100000", "border:1px solid rgba(255,255,255,.22)", "border-radius:999px",
+    "padding:12px 17px", "background:#f5f5f7", "color:#17171a",
+    "font:700 13px/1.2 system-ui,sans-serif", "box-shadow:0 8px 24px rgba(0,0,0,.28)",
+    "cursor:pointer", "max-width:calc(100vw - 32px)"
+  ].join(";");
+
+  function installInstructions() {
+    if (isIOS()) return "Sur iPhone ou iPad : ouvre Llink dans Safari, touche Partager, puis « Sur l’écran d’accueil » et confirme.";
+    const ua = navigator.userAgent;
+    if (/Android/i.test(ua)) return "Sur Android : ouvre le menu ⋮ de Chrome ou Edge, puis choisis « Installer l’application » ou « Ajouter à l’écran d’accueil ».";
+    if (/Edg\//i.test(ua)) return "Dans Microsoft Edge : ouvre le menu ⋯, choisis « Applications », puis « Installer ce site comme application ».";
+    if (/Safari/i.test(ua) && !/Chrome|Chromium|Edg/i.test(ua)) return "Dans Safari sur Mac : ouvre le menu Fichier, puis « Ajouter au Dock ».";
+    if (/Chrome|Chromium/i.test(ua)) return "Dans Chrome : utilise l’icône Installer à droite de la barre d’adresse, ou ouvre le menu ⋮ et choisis l’option « Installer la page comme application ».";
+    return "Ouvre le menu de ton navigateur et recherche « Installer l’application » ou « Ajouter à l’écran d’accueil ». Chrome et Edge ainsi que Safari sur iPhone proposent cette installation.";
   }
 
-  function createInstallEntry() {
-    if (isStandalone() || installEntry || (!deferredInstallPrompt && !isIOS())) return;
+  function showInstallHelp(message) {
+    if (!document.body) return;
+    if (!helpPanel) {
+      helpPanel = document.createElement("div");
+      helpPanel.id = "llink-pwa-install-help";
+      helpPanel.setAttribute("role", "status");
+      helpPanel.setAttribute("aria-live", "polite");
+      helpPanel.style.cssText = [
+        "position:fixed", "right:16px", "bottom:calc(env(safe-area-inset-bottom, 0px) + 142px)",
+        "z-index:100001", "width:min(340px,calc(100vw - 32px))", "padding:15px",
+        "border:1px solid #44444d", "border-radius:16px", "background:#1e1f20", "color:#f5f5f7",
+        "box-shadow:0 12px 36px rgba(0,0,0,.4)", "font:500 13px/1.55 system-ui,sans-serif"
+      ].join(";");
+      const text = document.createElement("p");
+      text.id = "llink-pwa-install-help-text";
+      text.style.cssText = "margin:0";
+      const close = document.createElement("button");
+      close.type = "button";
+      close.textContent = "Fermer";
+      close.style.cssText = "display:block;margin:12px 0 0 auto;padding:6px 10px;border:0;border-radius:8px;background:#ffffff1c;color:#fff;font:700 12px system-ui,sans-serif;cursor:pointer";
+      close.addEventListener("click", () => { helpPanel.hidden = true; });
+      helpPanel.append(text, close);
+      document.body.appendChild(helpPanel);
+    }
+    helpPanel.querySelector("#llink-pwa-install-help-text").textContent = message || installInstructions();
+    helpPanel.hidden = false;
+  }
 
-    const panel = document.querySelector("#settings-modal .settings-panel");
-    if (!panel) return;
+  function attachButton() {
+    if (document.body && !button.isConnected) document.body.appendChild(button);
+  }
+  if (document.body) attachButton();
+  else document.addEventListener("DOMContentLoaded", attachButton, { once: true });
 
-    const menu = Array.from(panel.children).find((element) =>
-      element.classList.contains("space-y-[0.45rem]")
-    );
-    if (!menu) return;
+  window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault();
+    deferredPrompt = event;
+    if (!standalone()) button.hidden = false;
+  });
 
-    const wrapper = document.createElement("div");
-    wrapper.id = "llink-pwa-install-entry";
-    wrapper.className = "pt-[0.75rem] mt-[0.25rem] border-t border-black/10 dark:border-white/10";
+  window.addEventListener("appinstalled", () => {
+    deferredPrompt = null;
+    button.hidden = true;
+    if (helpPanel) helpPanel.hidden = true;
+  });
 
-    const button = document.createElement("button");
-    button.id = "llink-pwa-install";
-    button.type = "button";
-    button.className = "w-full flex items-center justify-center gap-[0.65rem] p-[0.75rem] bg-surface-light dark:bg-surface-dark rounded-2xl font-bold hover:brightness-95 transition";
-    button.textContent = "Installer Llink sur cet appareil";
-
-    const hint = document.createElement("p");
-    hint.id = "llink-pwa-install-hint";
-    hint.className = "text-xs text-gray-500 dark:text-gray-400 mt-[0.45rem] leading-relaxed";
-    hint.textContent = isIOS()
-      ? "Sur iPhone ou iPad, ouvre Llink dans Safari, puis utilise Partager → Sur l’écran d’accueil."
-      : "Ajoute Llink à ton écran d’accueil ou à ton bureau pour l’ouvrir dans sa propre fenêtre.";
-
-    button.addEventListener("click", async () => {
-      if (isIOS() && !deferredInstallPrompt) {
-        hint.textContent = "Dans Safari : touche Partager, puis « Sur l’écran d’accueil » et confirme l’ajout.";
-        return;
-      }
-
-      if (!deferredInstallPrompt) {
-        hint.textContent = "L’installation n’est pas encore proposée par ce navigateur. Consulte son menu pour rechercher « Installer Llink ».";
-        return;
-      }
-
-      const promptEvent = deferredInstallPrompt;
-      deferredInstallPrompt = null;
+  button.addEventListener("click", async () => {
+    if (deferredPrompt) {
+      const promptEvent = deferredPrompt;
+      deferredPrompt = null;
       try {
         await promptEvent.prompt();
         const choice = await promptEvent.userChoice;
         if (choice && choice.outcome === "accepted") {
-          hint.textContent = "Llink a été ajouté à tes applications.";
+          button.hidden = true;
+          if (helpPanel) helpPanel.hidden = true;
         } else {
-          hint.textContent = "Installation annulée. Tu peux réessayer depuis le menu du navigateur.";
+          showInstallHelp("Installation non terminée. " + installInstructions());
         }
-      } catch (_) {
-        hint.textContent = "Le navigateur n’a pas pu démarrer l’installation. Réessaie depuis son menu.";
+      } catch (error) {
+        showInstallHelp(installInstructions());
       }
-    });
-
-    wrapper.append(button, hint);
-    menu.appendChild(wrapper);
-    installEntry = wrapper;
-  }
-
-  window.addEventListener("beforeinstallprompt", (event) => {
-    event.preventDefault();
-    deferredInstallPrompt = event;
-    createInstallEntry();
-  });
-
-  window.addEventListener("appinstalled", () => {
-    deferredInstallPrompt = null;
-    removeInstallEntry();
+      return;
+    }
+    showInstallHelp(installInstructions());
   });
 
   function registerServiceWorker() {
     if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
-    navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch((error) => {
+    navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(error => {
       console.warn("[Llink PWA] Enregistrement du service worker impossible.", error);
     });
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", createInstallEntry, { once: true });
+    document.addEventListener("DOMContentLoaded", registerServiceWorker, { once: true });
   } else {
-    createInstallEntry();
+    registerServiceWorker();
   }
-  registerServiceWorker();
 })();
