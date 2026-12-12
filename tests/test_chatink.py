@@ -145,6 +145,20 @@ def test_chatink_hybrid_asset_is_served_with_social_features():
     assert "Connexion CRYPT requise" in source
 
 
+def test_chatink_feed_and_saved_routes_require_authentication_with_pagination():
+    client = TestClient(app)
+    assert client.get("/api/chatink/posts/feed?feed=following&limit=40&cursor=next").status_code == 401
+    assert client.get("/api/chatink/saved?limit=40&cursor=next").status_code == 401
+
+
+def test_chatink_feed_client_uses_server_side_tabs_and_pagination():
+    source = TestClient(app).get("/chatink/hybrid.js").text
+    assert 'feed="+(appFeedTab==="abos"?"following":"for_you")' in source
+    assert '"/api/chatink/saved"' in source
+    assert "next_cursor" in source
+    assert "data-app-load-more" in source
+
+
 def test_chatink_posts_can_be_text_only_or_include_media():
     from llink_api.api.routes.chatink_social import PostCreate
 
