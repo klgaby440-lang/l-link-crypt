@@ -34,6 +34,7 @@ async function mockWebDependencies(page) {
 test("Llink Web est installable sans mettre les données de compte en cache", async ({ page }) => {
   await mockWebDependencies(page);
   await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#llink-pwa-install")).toBeVisible();
 
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "./manifest.webmanifest");
   const manifestResponse = await page.request.get("/manifest.webmanifest");
@@ -42,16 +43,21 @@ test("Llink Web est installable sans mettre les données de compte en cache", as
   expect(manifest.name).toContain("Llink");
   expect(manifest.display).toBe("standalone");
   expect(manifest.start_url).toBe("./");
+  expect(manifest.icons.some(icon => icon.sizes === "192x192" && icon.type === "image/png")).toBe(true);
+  expect(manifest.icons.some(icon => icon.sizes === "512x512" && icon.type === "image/png")).toBe(true);
+  expect((await page.request.get("/pwa-icon-192.png")).ok()).toBe(true);
+  expect((await page.request.get("/pwa-icon-512.png")).ok()).toBe(true);
 
   const pwa = await page.evaluate(async () => {
     const registration = await navigator.serviceWorker.ready;
-    const cache = await caches.open("llink-pwa-shell-v1");
+    const cache = await caches.open("llink-pwa-shell-v2");
     const cachedUrls = (await cache.keys()).map(request => new URL(request.url).pathname);
     return {
       scope: registration.scope,
       cachedUrls,
       hasOfflineScreen: cachedUrls.some(path => path.endsWith("/offline.html")),
       hasManifest: cachedUrls.some(path => path.endsWith("/manifest.webmanifest")),
+      hasPngIcons: cachedUrls.some(path => path.endsWith("/pwa-icon-192.png")) && cachedUrls.some(path => path.endsWith("/pwa-icon-512.png")),
       cachesApplication: cachedUrls.some(path => /(?:index\.html|workspace\.js|workspace\.css|\/api\/|\/history\/)/i.test(path))
     };
   });
@@ -59,6 +65,7 @@ test("Llink Web est installable sans mettre les données de compte en cache", as
   expect(pwa.scope).toBe("http://127.0.0.1:4173/");
   expect(pwa.hasOfflineScreen).toBe(true);
   expect(pwa.hasManifest).toBe(true);
+  expect(pwa.hasPngIcons).toBe(true);
   expect(pwa.cachesApplication).toBe(false);
 
   // Une seconde navigation rend le service worker contrôleur de la page.
