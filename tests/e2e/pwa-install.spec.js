@@ -50,7 +50,7 @@ test("Llink Web est installable sans mettre les données de compte en cache", as
 
   const pwa = await page.evaluate(async () => {
     const registration = await navigator.serviceWorker.ready;
-    const cache = await caches.open("llink-pwa-shell-v1");
+    const cache = await caches.open("llink-pwa-shell-v2");
     const cachedUrls = (await cache.keys()).map(request => new URL(request.url).pathname);
     return {
       scope: registration.scope,
