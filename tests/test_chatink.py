@@ -165,6 +165,11 @@ def test_chatink_post_visibility_respects_followers(monkeypatch):
     monkeypatch.setattr(chatink_social, "_is_following", lambda *_: True)
     assert chatink_social._post_visible_to(None, {"author_uid": "a", "visibility": "followers"}, "b")
 
+    # Le filtre strict doit être appliqué par l'API pour toutes les surfaces.
+    sensitive = {"author_uid": "a", "visibility": "public", "content_rating": "sensitive"}
+    assert not chatink_social._post_visible_to(None, sensitive, "b", {"flt": "strict"})
+    assert chatink_social._post_visible_to(None, sensitive, "b", {"flt": "std"})
+
 
 def test_chatink_preferences_and_place_routes_require_authentication():
     client = TestClient(app)
