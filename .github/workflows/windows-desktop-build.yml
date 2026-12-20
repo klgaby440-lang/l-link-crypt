@@ -111,7 +111,7 @@ jobs:
           }
           npx tauri build --bundles nsis --config src-tauri/tauri.conf.json
           if ($LASTEXITCODE -ne 0) { throw "La génération du bundle Tauri NSIS signé a échoué." }
-          node ..\\scripts\\create-tauri-updater-manifest.mjs
+          node ../scripts/create-tauri-updater-manifest.mjs
           if ($LASTEXITCODE -ne 0) { throw "La création de latest.json a échoué." }
           "created=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
       - name: Publish signed Tauri updater assets
