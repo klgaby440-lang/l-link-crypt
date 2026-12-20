@@ -1779,25 +1779,9 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
 
             await flushPendingChatDeletions();
 
-            // Les conversations locales non encore associées à un compte sont
-            // sauvegardées lors de la première synchronisation volontaire du compte.
-            const localChats = await db.chats.toArray();
-            let queued = 0;
-            for (const chat of localChats) {
-                if (chat.ownerUid && chat.ownerUid !== activeUser.uid) continue;
-                const messagesCount = await db.msgs.where('chatId').equals(chat.id).count();
-                if (!messagesCount) continue;
-                const syncId = String(chat.syncId || chat.id || createChatSyncId());
-                const deleted = await db.deletedChats.get([activeUser.uid, syncId]);
-                if (deleted) continue;
-                await db.chats.update(chat.id, {
-                    syncId,
-                    ownerUid: activeUser.uid
-                });
-                await queueChatSync(activeUser.uid, syncId, chat.id);
-                queued++;
-            }
-
+            // Ne revendique jamais les conversations locales sans propriétaire :
+            // seules les opérations déjà mises en file sous cet UID sont envoyées.
+            // Cela évite de mélanger les données d'un autre utilisateur d'un appareil partagé.
             const pending = await db.pendingChatSync.where('uid').equals(activeUser.uid).toArray();
             let synced = 0;
             for (const item of pending) {
@@ -1808,7 +1792,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
                     console.warn('Sauvegarde cloud en attente pour ' + item.syncId + ':', error);
                 }
             }
-            return { queued, synced };
+            return { queued: pending.length, synced };
         }
 
         window.syncChatToServer = syncChatToServer;
