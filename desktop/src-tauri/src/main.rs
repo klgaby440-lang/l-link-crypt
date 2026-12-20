@@ -345,6 +345,8 @@ async fn begin_desktop_google_auth() -> Result<String, String> {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             begin_desktop_google_auth,
             llink_get_device_capabilities
