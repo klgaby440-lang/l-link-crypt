@@ -95,7 +95,7 @@ await bundle("scripts/offline-transformers-entry.js", "transformers.min.js");
 
 const includeCapacitorLiveUpdate = process.argv.includes("--include-capacitor-live-update");
 const includeTauriUpdater = process.argv.includes("--include-tauri-updater");
-const bundleNativeRuntime = async (entry, output, dependencyDirectory) => esbuild.build({
+const bundleNativeRuntime = async (entry, output, dependencyDirectory, define = {}) => esbuild.build({
   entryPoints: [path.join(root, entry)],
   bundle: true,
   format: "iife",
@@ -107,7 +107,8 @@ const bundleNativeRuntime = async (entry, output, dependencyDirectory) => esbuil
   target: ["es2022"],
   outfile: path.join(vendorDirectory, output),
   minify: true,
-  sourcemap: false
+  sourcemap: false,
+  define
 });
 
 if (includeCapacitorLiveUpdate) {
@@ -118,11 +119,17 @@ if (includeCapacitorLiveUpdate) {
   );
 }
 if (includeTauriUpdater) {
+  const tauriConfigPath = path.join(root, "desktop", "src-tauri", "tauri.conf.json");
+  const tauriConfig = JSON.parse(await fs.readFile(tauriConfigPath, "utf8"));
+  const publicKey = String(tauriConfig?.plugins?.updater?.pubkey || "");
+  const updaterEnabled = publicKey.length > 100 && !publicKey.includes("REPLACE_WITH_TAURI_SIGNER_PUBLIC_KEY");
   await bundleNativeRuntime(
     "scripts/tauri-updater-entry.js",
     "tauri-updater-runtime.js",
-    "desktop"
+    "desktop",
+    { "__LLINK_TAURI_UPDATER_ENABLED__": JSON.stringify(updaterEnabled) }
   );
+  console.log("Vérification automatique Tauri activée :", updaterEnabled);
 }
 
 await bundle("scripts/offline-tesseract-entry.js", "tesseract.min.js", "es2020");
