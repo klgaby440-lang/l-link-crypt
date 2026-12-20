@@ -319,8 +319,8 @@ fn llink_get_device_capabilities(app: AppHandle) -> Result<DeviceCapabilities, S
 
     Ok(DeviceCapabilities {
         source: "native".to_string(),
-        operating_system: System::name().unwrap_or_else(|| std::env::consts::OS.to_string()),
-        operating_system_version: System::os_version(),
+        operating_system: System::name().unwrap_or_else(|_| std::env::consts::OS.to_string()),
+        operating_system_version: System::os_version().ok(),
         architecture: std::env::consts::ARCH.to_string(),
         cpu_name,
         logical_cores: system.cpus().len(),
