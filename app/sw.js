@@ -1,4 +1,4 @@
-const CACHE_NAME = "llink-pwa-shell-v2";
+const CACHE_NAME = "llink-pwa-shell-v3";
 const OFFLINE_URL = new URL("./offline.html", self.registration.scope).href;
 const INSTALL_ASSETS = [
   "./offline.html",
