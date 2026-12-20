@@ -92,6 +92,39 @@ const bundle = async (entry, output, target = "es2022") => esbuild.build({
 });
 
 await bundle("scripts/offline-transformers-entry.js", "transformers.min.js");
+
+const includeCapacitorLiveUpdate = process.argv.includes("--include-capacitor-live-update");
+const includeTauriUpdater = process.argv.includes("--include-tauri-updater");
+const bundleNativeRuntime = async (entry, output, dependencyDirectory) => esbuild.build({
+  entryPoints: [path.join(root, entry)],
+  bundle: true,
+  format: "iife",
+  platform: "browser",
+  nodePaths: [
+    path.join(root, "build-tools", "node_modules"),
+    path.join(root, dependencyDirectory, "node_modules")
+  ],
+  target: ["es2022"],
+  outfile: path.join(vendorDirectory, output),
+  minify: true,
+  sourcemap: false
+});
+
+if (includeCapacitorLiveUpdate) {
+  await bundleNativeRuntime(
+    "scripts/capacitor-live-update-entry.js",
+    "capacitor-live-update-runtime.js",
+    "capacitor"
+  );
+}
+if (includeTauriUpdater) {
+  await bundleNativeRuntime(
+    "scripts/tauri-updater-entry.js",
+    "tauri-updater-runtime.js",
+    "desktop"
+  );
+}
+
 await bundle("scripts/offline-tesseract-entry.js", "tesseract.min.js", "es2020");
 await bundle("scripts/firebase-entry.js", "firebase-runtime.js");
 
