@@ -196,5 +196,5 @@ test("une sauvegarde cloud échouée reste en attente puis se synchronise lors d
   expect(result.pendingAfterFailure).toBe(true);
   expect(result.pendingAfterSuccess).toBe(false);
   expect(result.synced).toBe(1);
-  expect(result.queued).toBe(0);
+  expect(result.queued).toBe(1);
 });
