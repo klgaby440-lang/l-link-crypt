@@ -1,7 +1,7 @@
 import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 
-const AUTO_UPDATE_ENABLED = false;
+const AUTO_UPDATE_ENABLED = __LLINK_TAURI_UPDATER_ENABLED__;
 const MIN_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 let lastCheckAt = 0;
 let activeCheck = null;
