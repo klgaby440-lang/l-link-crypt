@@ -13,3 +13,7 @@ tauri = { version = "2", features = [] }
 rand = "0.8"
 serde = { version = "1", features = ["derive"] }
 sysinfo = "0.40.5"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-process = "2"
+tauri-plugin-updater = "2"
