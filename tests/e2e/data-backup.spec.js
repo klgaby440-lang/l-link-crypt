@@ -198,3 +198,45 @@ test("une sauvegarde cloud échouée reste en attente puis se synchronise lors d
   expect(result.synced).toBe(1);
   expect(result.queued).toBe(1);
 });
+
+
+test("la préférence de contribution est activée par défaut et son état est envoyé à l'API", async ({ page }) => {
+  await openLlink(page);
+
+  await page.route("https://llink-usz9.onrender.com/api/chat", route => route.fulfill({
+    status: 200,
+    headers: { "content-type": "text/plain; charset=utf-8" },
+    body: "Réponse de test."
+  }));
+
+  await page.evaluate(() => window.openSettings("panel-privacy"));
+  const toggle = page.locator('#llset [data-key="llink_data_collection_consent"]');
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+
+  const firstRequestPromise = page.waitForRequest(request =>
+    request.url() === "https://llink-usz9.onrender.com/api/chat"
+  );
+  await page.evaluate(() => window.closeSettings());
+  await page.evaluate(() => window.sendDirect("Premier échange de test."));
+  const firstRequest = await firstRequestPromise;
+  expect(firstRequest.postDataJSON().data_collection_consent).toBe(true);
+  await page.waitForResponse(response =>
+    response.url() === "https://llink-usz9.onrender.com/api/chat"
+  );
+
+  await page.evaluate(() => window.openSettings("panel-privacy"));
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  expect(await page.evaluate(() => localStorage.getItem("llink_data_collection_consent"))).toBe("0");
+
+  const secondRequestPromise = page.waitForRequest(request =>
+    request.url() === "https://llink-usz9.onrender.com/api/chat"
+  );
+  await page.evaluate(() => window.closeSettings());
+  await page.evaluate(() => window.sendDirect("Deuxième échange de test."));
+  const secondRequest = await secondRequestPromise;
+  expect(secondRequest.postDataJSON().data_collection_consent).toBe(false);
+  await page.waitForResponse(response =>
+    response.url() === "https://llink-usz9.onrender.com/api/chat"
+  );
+});
