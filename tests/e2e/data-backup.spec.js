@@ -216,13 +216,14 @@ test("la préférence de contribution est activée par défaut et son état est 
   const firstRequestPromise = page.waitForRequest(request =>
     request.url() === "https://llink-usz9.onrender.com/api/chat"
   );
+  const firstResponsePromise = page.waitForResponse(response =>
+    response.url() === "https://llink-usz9.onrender.com/api/chat"
+  );
   await page.evaluate(() => window.closeSettings());
   await page.evaluate(() => window.sendDirect("Premier échange de test."));
   const firstRequest = await firstRequestPromise;
   expect(firstRequest.postDataJSON().data_collection_consent).toBe(true);
-  await page.waitForResponse(response =>
-    response.url() === "https://llink-usz9.onrender.com/api/chat"
-  );
+  await firstResponsePromise;
 
   await page.evaluate(() => window.openSettings("panel-privacy"));
   await toggle.click();
@@ -232,11 +233,12 @@ test("la préférence de contribution est activée par défaut et son état est 
   const secondRequestPromise = page.waitForRequest(request =>
     request.url() === "https://llink-usz9.onrender.com/api/chat"
   );
+  const secondResponsePromise = page.waitForResponse(response =>
+    response.url() === "https://llink-usz9.onrender.com/api/chat"
+  );
   await page.evaluate(() => window.closeSettings());
   await page.evaluate(() => window.sendDirect("Deuxième échange de test."));
   const secondRequest = await secondRequestPromise;
   expect(secondRequest.postDataJSON().data_collection_consent).toBe(false);
-  await page.waitForResponse(response =>
-    response.url() === "https://llink-usz9.onrender.com/api/chat"
-  );
+  await secondResponsePromise;
 });
