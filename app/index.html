@@ -5193,7 +5193,8 @@ var VIEWS={
        tog('llink_data_collection_consent','Partager mes échanges pour améliorer Llink','Activé par défaut. Lorsque la collecte est autorisée côté serveur, les nouveaux échanges du mode Chat (message et réponse) peuvent être ajoutés au jeu de données d’amélioration. Tu peux désactiver ce partage ici à tout moment.','1')+
        '</div>'+
        note("Le partage pour l’amélioration est distinct de la sauvegarde cloud. La désactivation bloque les nouvelles contributions, mais ne supprime pas les échanges déjà collectés.")+
-       note("La collecte dépend aussi du réglage ENABLE_DATASET_COLLECTION côté serveur. Le mode Work n’est pas inclus dans cette collecte.");
+       note("La collecte dépend aussi du réglage ENABLE_DATASET_COLLECTION côté serveur. Le mode Work n’est pas inclus dans cette collecte.")+
+       note("Ce choix est conservé sur cet appareil. Vérifie-le séparément sur tes autres appareils.");
    }},
   data:{title:'Historique et données',html:function(){
     return note("Crée une copie complète des données locales et cloud : conversations, projets Work, fichiers, versions, bibliothèque, tâches et préférences prises en charge. Les données cloud sont ajoutées quand le compte est connecté et le serveur disponible.")+btn('exportdata','Télécharger une sauvegarde complète','download','primary')+btn('deleteall','Supprimer toutes mes discussions','trash-2','danger')+sec('Compte')+btn('deleteaccount','Supprimer mon compte et mes données','user-x','danger')+note("La suppression du compte est définitive. Une reconnexion récente est exigée pour la confirmer.");
@@ -5302,7 +5303,7 @@ var A={
   },
   resetall:function(){
     if(!confirm('Réinitialiser tous les réglages Llink de cet appareil ? Tes discussions ne seront pas supprimées.'))return;
-    try{Object.keys(localStorage).filter(function(k){return k.indexOf('llink_')===0;}).forEach(function(k){localStorage.removeItem(k);});}catch(e){}
+    try{Object.keys(localStorage).filter(function(k){return k.indexOf('llink_')===0 && k!=='llink_data_collection_consent';}).forEach(function(k){localStorage.removeItem(k);});}catch(e){}
     location.reload();
   },
   exportdata:async function(){if(window.exportLlinkDataJSON)await window.exportLlinkDataJSON();},
