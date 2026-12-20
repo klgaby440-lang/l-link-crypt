@@ -99,6 +99,16 @@
     return modelPromise;
   }
 
+  function unloadLocalModel() {
+    modelInstance = null;
+    modelPromise = null;
+  }
+
+  window.LlinkResourceManager?.register("smollm-135m-q4", {
+    kind: "text-generation",
+    unload: unloadLocalModel
+  });
+
   function buildMessages(history, prompt) {
     const recent = (Array.isArray(history) ? history : [])
       .map(item => ({
@@ -114,20 +124,25 @@
 
   async function generate(prompt, loadingId, history) {
     if (!canUseOffline()) throw new Error("Mode hors ligne réservé à l'APK ou au logiciel Llink avec un compte Google connecté.");
-    const model = await loadLocalModel(loadingId);
-    setStatus(loadingId, "SmolLM réfléchit localement…");
-    const result = await model(buildMessages(history, prompt), {
-      max_new_tokens: 160,
-      do_sample: true,
-      temperature: 0.65,
-      repetition_penalty: 1.08
-    });
-    const generated = result?.[0]?.generated_text;
-    if (Array.isArray(generated)) {
-      const last = generated[generated.length - 1];
-      return String(last?.content ?? last?.text ?? "").trim();
-    }
-    return String(generated || "").trim();
+    const run = async () => {
+      const model = await loadLocalModel(loadingId);
+      setStatus(loadingId, "SmolLM réfléchit localement…");
+      const result = await model(buildMessages(history, prompt), {
+        max_new_tokens: 160,
+        do_sample: true,
+        temperature: 0.65,
+        repetition_penalty: 1.08
+      });
+      const generated = result?.[0]?.generated_text;
+      if (Array.isArray(generated)) {
+        const last = generated[generated.length - 1];
+        return String(last?.content ?? last?.text ?? "").trim();
+      }
+      return String(generated || "").trim();
+    };
+    return window.LlinkResourceManager
+      ? window.LlinkResourceManager.withResource("smollm-135m-q4", run)
+      : run();
   }
 
   async function runOCR(file) {
@@ -180,10 +195,9 @@
     hasGoogleAccount,
     canUseOffline,
     refreshEligibility,
-    unload: () => {
-      modelInstance = null;
-      modelPromise = null;
-    }
+    unload: () => window.LlinkResourceManager
+      ? window.LlinkResourceManager.unload("smollm-135m-q4")
+      : unloadLocalModel()
   };
 
   window.addEventListener("llink-auth-state-changed", refreshEligibility);

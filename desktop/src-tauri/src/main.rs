@@ -1,11 +1,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use rand::RngCore;
+use serde::Serialize;
+use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::Path;
 use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
+use sysinfo::{CpuRefreshKind, Disks, Gpus, System};
+use tauri::{AppHandle, Manager};
 
 const DESKTOP_AUTH_BRIDGE_URL: &str =
     "https://klgaby440-lang.github.io/l-link-crypt/app/";
@@ -206,6 +211,131 @@ fn run_desktop_google_auth() -> Result<String, String> {
     Err("La connexion Google a expiré. Relance la connexion depuis Llink.".into())
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GpuCapability {
+    vendor: String,
+    model: String,
+    total_memory_bytes: Option<u64>,
+    used_memory_bytes: Option<u64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DeviceCapabilities {
+    source: String,
+    operating_system: String,
+    operating_system_version: Option<String>,
+    architecture: String,
+    cpu_name: String,
+    logical_cores: usize,
+    physical_cores: Option<usize>,
+    total_ram_bytes: u64,
+    available_ram_bytes: u64,
+    gpus: Vec<GpuCapability>,
+    gpu_detection_available: bool,
+    model_storage_ready: bool,
+    model_storage_used_bytes: u64,
+    model_storage_free_bytes: Option<u64>,
+    model_storage_message: Option<String>,
+}
+
+fn directory_size(path: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(path) else { return 0 };
+    entries.flatten().fold(0u64, |total, entry| {
+        let Ok(metadata) = entry.symlink_metadata() else { return total };
+        if metadata.file_type().is_symlink() {
+            total
+        } else if metadata.is_file() {
+            total.saturating_add(metadata.len())
+        } else if metadata.is_dir() {
+            total.saturating_add(directory_size(&entry.path()))
+        } else {
+            total
+        }
+    })
+}
+
+#[tauri::command]
+fn llink_get_device_capabilities(app: AppHandle) -> Result<DeviceCapabilities, String> {
+    let mut system = System::new().map_err(|error| format!("Diagnostic système indisponible : {error}"))?;
+    system.refresh_memory();
+    system.refresh_cpu_list(CpuRefreshKind::everything());
+
+    let cpu_name = system
+        .cpus()
+        .first()
+        .map(|cpu| cpu.name().trim().to_string())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "Processeur non identifié".to_string());
+
+    let (gpus, gpu_detection_available) = match Gpus::new_with_refreshed_list() {
+        Ok(found) => {
+            let list = found.iter().map(|gpu| GpuCapability {
+                vendor: gpu.vendor().unwrap_or("Fabricant inconnu").to_string(),
+                model: gpu.model().unwrap_or("GPU non identifié").to_string(),
+                total_memory_bytes: gpu.total_memory(),
+                used_memory_bytes: gpu.used_memory(),
+            }).collect();
+            (list, true)
+        }
+        Err(_) => (Vec::new(), false),
+    };
+
+    let mut model_storage_ready = false;
+    let mut model_storage_used_bytes = 0u64;
+    let mut model_storage_free_bytes = None;
+    let mut model_storage_message = None;
+
+    match app.path().app_data_dir() {
+        Ok(app_data) => {
+            let models_dir = app_data.join("models");
+            match fs::create_dir_all(&models_dir) {
+                Ok(()) => {
+                    model_storage_ready = true;
+                    model_storage_used_bytes = directory_size(&models_dir);
+                    match Disks::new_with_refreshed_list() {
+                        Ok(disks) => {
+                            model_storage_free_bytes = disks
+                                .iter()
+                                .filter(|disk| models_dir.starts_with(disk.mount_point()))
+                                .max_by_key(|disk| disk.mount_point().as_os_str().len())
+                                .map(|disk| disk.available_space());
+                        }
+                        Err(error) => {
+                            model_storage_message = Some(format!("Espace disque non mesuré : {error}"));
+                        }
+                    }
+                }
+                Err(error) => {
+                    model_storage_message = Some(format!("Création du dossier des modèles impossible : {error}"));
+                }
+            }
+        }
+        Err(error) => {
+            model_storage_message = Some(format!("Dossier de données Llink inaccessible : {error}"));
+        }
+    }
+
+    Ok(DeviceCapabilities {
+        source: "native".to_string(),
+        operating_system: System::name().unwrap_or_else(|| std::env::consts::OS.to_string()),
+        operating_system_version: System::os_version(),
+        architecture: std::env::consts::ARCH.to_string(),
+        cpu_name,
+        logical_cores: system.cpus().len(),
+        physical_cores: System::physical_core_count().ok(),
+        total_ram_bytes: system.total_memory(),
+        available_ram_bytes: system.available_memory(),
+        gpus,
+        gpu_detection_available,
+        model_storage_ready,
+        model_storage_used_bytes,
+        model_storage_free_bytes,
+        model_storage_message,
+    })
+}
+
 #[tauri::command]
 async fn begin_desktop_google_auth() -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(run_desktop_google_auth)
@@ -215,7 +345,10 @@ async fn begin_desktop_google_auth() -> Result<String, String> {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![begin_desktop_google_auth])
+        .invoke_handler(tauri::generate_handler![
+            begin_desktop_google_auth,
+            llink_get_device_capabilities
+        ])
         .run(tauri::generate_context!())
         .expect("Erreur pendant le démarrage de Llink");
 }

@@ -39,7 +39,11 @@
     writeScript("./vendor/marked.umd.js");
     writeScript("./vendor/purify.min.js");
     writeScript("./vendor/firebase-runtime.js");
+    writeScript("./offline/resource-manager.js?v=local-engine-foundation-1");
     writeScript("./offline-engine.js");
+    writeScript("./offline/local-engine.js?v=local-engine-foundation-1");
+    writeScript("./offline/model-manager.js?v=local-engine-foundation-1");
+    writeScript("./device-center.js?v=local-engine-foundation-1");
     return;
   }
 
