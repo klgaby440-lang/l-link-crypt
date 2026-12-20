@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-20",
+  "models": [
+    {
+      "id": "smollm-135m-q4",
+      "name": "SmolLM-135M-Instruct · ONNX Q4",
+      "repository": "onnx-community/SmolLM-135M-Instruct-ONNX",
+      "revision": "7e78273381b84cc2dae12daceb53552c8b115eef",
+      "status": "bundled",
+      "role": "assistant",
+      "tasks": [
+        "chat-local",
+        "redaction-courte",
+        "resume-court",
+        "aide-code-legere"
+      ],
+      "runtime": "Transformers.js + ONNX Runtime Web",
+      "backend": "WASM / CPU",
+      "quantization": "Q4",
+      "minimumWeightBytes": 100000000,
+      "installedWithApplication": true,
+      "license": "À confirmer depuis la fiche du modèle avant redistribution indépendante",
+      "note": "Modèle de base déjà préparé par le script de compilation Windows de Llink."
+    }
+  ],
+  "plannedProfiles": [
+    {
+      "id": "translation",
+      "name": "Traduction hors ligne",
+      "status": "evaluation",
+      "note": "Choix à faire après tests de qualité par paire de langues, compatibilité ONNX et vérification de licence."
+    },
+    {
+      "id": "speech",
+      "name": "Reconnaissance et synthèse vocales",
+      "status": "evaluation",
+      "note": "Sélection ASR, VAD et TTS à valider séparément pour la latence et les langues nécessaires."
+    },
+    {
+      "id": "work",
+      "name": "Assistant Work local",
+      "status": "foundation",
+      "note": "S'appuiera sur le moteur partagé, le stockage local et des outils sûrs exécutés sur l'appareil."
+    }
+  ]
+}

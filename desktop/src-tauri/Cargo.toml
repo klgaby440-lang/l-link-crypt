@@ -11,3 +11,5 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+sysinfo = "0.40.5"
