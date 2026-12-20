@@ -31,7 +31,7 @@ npx tauri signer generate -- -w "$HOME/.tauri/llink-windows.key"
 
 La commande affiche la clé publique : copie-la dans `plugins.updater.pubkey` de `desktop/src-tauri/tauri.conf.json`. Conserve le fichier privé dans un gestionnaire de secrets et ajoute son contenu comme secret GitHub Actions `TAURI_SIGNING_PRIVATE_KEY`. Si tu as protégé la clé, ajoute aussi `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 
-Après configuration des deux clés (publique dans le dépôt, privée dans le secret GitHub), passe `AUTO_UPDATE_ENABLED` à `true` dans `scripts/tauri-updater-entry.js`. Les tags de release Windows doivent être SemVer et correspondre exactement à la version de `desktop/src-tauri/tauri.conf.json` et de `desktop/src-tauri/Cargo.toml`. Le workflow produira le bundle NSIS signé et `latest.json`. Le mode Windows `passive` affiche une progression et installe sans étape supplémentaire.
+Après configuration des deux clés (publique dans le dépôt, privée dans le secret GitHub), le build active automatiquement la vérification des mises à jour. Les tags de release Windows doivent être SemVer et correspondre exactement à la version de `desktop/src-tauri/tauri.conf.json` et de `desktop/src-tauri/Cargo.toml`. Le workflow produira le bundle NSIS signé et `latest.json`. Le mode Windows `passive` affiche une progression et installe sans étape supplémentaire.
 
 **Migration Windows :** l'installeur actuel Inno Setup et le nouveau format NSIS de Tauri sont deux installateurs différents. Pour le premier cycle d'auto-mise à jour Tauri, les installations Inno existantes devront installer une première fois le package NSIS signé. Elles ne sont pas migrées silencieusement.
 
