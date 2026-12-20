@@ -1439,6 +1439,12 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
             }
             return headers;
         }
+
+        // Activé par défaut sur l'interface ; le choix "0" est conservé dans ce navigateur.
+        // Le backend exige également ENABLE_DATASET_COLLECTION=true avant tout enregistrement.
+        function llinkDataCollectionEnabled() {
+            return localStorage.getItem('llink_data_collection_consent') !== '0';
+        }
         let curChatId = null;
         window.isOnline = navigator.onLine; let currentMode = 'chat';
         window.isLoggedIn = false;
@@ -2617,6 +2623,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
                                 level: (window.llThink ? llThink.level() : 'velora'),
                                 effort: (window.llThink ? llThink.effort() : 'normal'),
                                 preferences: prefs,
+                                data_collection_consent: llinkDataCollectionEnabled(),
                                 source: 'llik_web',
                                 source_language: currentMode === 'translate' ? (document.getElementById('source-lang')?.value || 'fr') : null,
                                 target_language: currentMode === 'translate' ? (document.getElementById('target-lang')?.value || 'en') : null
@@ -4901,7 +4908,7 @@ html.dark #llset{--ls-bg:#111214;--ls-card:#26272b;--ls-text:#f6f7f9;--ls-mut:#a
     <div class="ls-search" id="ls-search"><i data-lucide="search"></i><input id="ls-search-input" type="text" placeholder="Rechercher dans les paramètres" autocomplete="off"></div>
   </div>
 </div>
-<script id="llink-settings-v22-js">
+<script id="llink-settings-v23-js">
 (function(){
 'use strict';
 var root=document.documentElement;
@@ -5180,9 +5187,14 @@ var VIEWS={
     if(view==='storage')fill('ls-storage',[['Espace utilisé',used],['Espace disponible',quota],['Discussions',c],['Messages',m]]);
   }},
   privacy:{title:'Centre de confidentialité',html:function(){
-    return note("Tes préférences locales sont conservées sur cet appareil. Évite de saisir des informations sensibles dans les discussions si tu ne souhaites pas les partager avec le service utilisé.")+
-      '<div class="ls-card">'+tog('llink_sync','Sauvegarder mes conversations dans le cloud','Les discussions restent enregistrées sur cet appareil. Avec cette option, Llink les synchronise et reprend les envois après une coupure.','1')+'</div>'+note("La sauvegarde locale est automatique. Pour conserver une copie hors de Llink, utilise l’export complet dans « Historique et données ».");
-  }},
+     return note("Tes préférences locales sont conservées sur cet appareil. Évite de saisir des informations sensibles dans les discussions si tu ne souhaites pas les partager avec le service utilisé.")+
+       '<div class="ls-card">'+
+       tog('llink_sync','Sauvegarder mes conversations dans le cloud','Les discussions restent sur cet appareil. Active cette option pour les synchroniser avec ton compte et reprendre les envois après une coupure.','1')+
+       tog('llink_data_collection_consent','Partager mes échanges pour améliorer Llink','Activé par défaut. Lorsque la collecte est autorisée côté serveur, les nouveaux échanges du mode Chat (message et réponse) peuvent être ajoutés au jeu de données d’amélioration. Tu peux désactiver ce partage ici à tout moment.','1')+
+       '</div>'+
+       note("Le partage pour l’amélioration est distinct de la sauvegarde cloud. La désactivation bloque les nouvelles contributions, mais ne supprime pas les échanges déjà collectés.")+
+       note("La collecte dépend aussi du réglage ENABLE_DATASET_COLLECTION côté serveur. Le mode Work n’est pas inclus dans cette collecte.");
+   }},
   data:{title:'Historique et données',html:function(){
     return note("Crée une copie complète des données locales et cloud : conversations, projets Work, fichiers, versions, bibliothèque, tâches et préférences prises en charge. Les données cloud sont ajoutées quand le compte est connecté et le serveur disponible.")+btn('exportdata','Télécharger une sauvegarde complète','download','primary')+btn('deleteall','Supprimer toutes mes discussions','trash-2','danger')+sec('Compte')+btn('deleteaccount','Supprimer mon compte et mes données','user-x','danger')+note("La suppression du compte est définitive. Une reconnexion récente est exigée pour la confirmer.");
   }},
