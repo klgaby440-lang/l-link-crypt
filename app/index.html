@@ -1034,7 +1034,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
             const user=auth.currentUser;
             if(!user){label.textContent="Se connecter";return;}
             try{
-              const result=await user.getIdTokenResult(true);
+              const result=await user.getIdTokenResult();
               label.textContent=result.claims?.crypt_id || result.claims?.think_id || "Connecté";
             }catch(_){label.textContent="Connecté";}
         };
@@ -1335,20 +1335,50 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
                         console.error("Retour sécurisé vers Llink impossible :", error);
                     }
                 }
-                if (window.LLINK_PLATFORM?.isTauri && !window.LLINK_PLATFORM?.isCapacitor) {
+                window.isLoggedIn = true;
+                window.uid = user.uid;
+                // Lire les claims sans forcer leur renouvellement : un démarrage hors ligne
+                // peut reprendre le dernier droit CRYPT déjà vérifié sur cet appareil.
+                if (window.LLINK_PLATFORM?.isNative) {
                     try {
-                        const tokenResult = await user.getIdTokenResult(true);
-                        window.LLINK_GOOGLE_AUTH_UID = tokenResult.claims?.llink_google_verified === true ? user.uid : null;
+                        const tokenResult = await user.getIdTokenResult();
+                        const claims = tokenResult?.claims || {};
+                        const cryptId = String(claims.crypt_id || "");
+                        const validCryptClaim =
+                            claims.auth_source === "think" &&
+                            Number(claims.think_user_id) > 0 &&
+                            /^INK_[A-HJ-NP-Z2-9]{15}$/.test(cryptId);
+                        if (validCryptClaim) {
+                            window.LLINK_CRYPT_AUTH_UID = user.uid;
+                            try { localStorage.setItem("llink_offline_crypt_uid", user.uid); } catch (_) {}
+                        } else {
+                            window.LLINK_CRYPT_AUTH_UID =
+                                localStorage.getItem("llink_offline_crypt_uid") === user.uid ? user.uid : null;
+                        }
+                        if (claims.llink_google_verified === true) {
+                            window.LLINK_GOOGLE_AUTH_UID = user.uid;
+                            try { localStorage.setItem("llink_offline_google_uid", user.uid); } catch (_) {}
+                        } else {
+                            window.LLINK_GOOGLE_AUTH_UID =
+                                localStorage.getItem("llink_offline_google_uid") === user.uid ? user.uid : null;
+                        }
                     } catch (error) {
-                        window.LLINK_GOOGLE_AUTH_UID = null;
-                        console.warn("Impossible de lire les autorisations hors ligne :", error);
+                        window.LLINK_CRYPT_AUTH_UID =
+                            localStorage.getItem("llink_offline_crypt_uid") === user.uid ? user.uid : null;
+                        window.LLINK_GOOGLE_AUTH_UID =
+                            localStorage.getItem("llink_offline_google_uid") === user.uid ? user.uid : null;
+                        console.warn("Mode hors ligne : reprise des autorisations locales mises en cache.", error);
                     }
                 }
-                window.isLoggedIn = true;
                 window.dispatchEvent(new Event('llink-auth-state-changed'));
                 if (window.refreshOfflineEligibility) window.refreshOfflineEligibility();
-                window.authToken = await user.getIdToken(); 
-                window.uid = user.uid;
+                try {
+                    window.authToken = await user.getIdToken();
+                } catch (tokenError) {
+                    // Le moteur local n'a pas besoin d'un jeton API renouvelé pour fonctionner.
+                    window.authToken = null;
+                    console.warn("Jeton cloud indisponible ; session locale conservée.", tokenError);
+                }
                 if (authBtn) authBtn.innerHTML = user.photoURL ? `<img src="${user.photoURL}" alt="User" class="w-full h-full object-cover rounded-full">` : `<i data-lucide="user-round" class="w-[1.25rem] h-[1.25rem]"></i>`;
                 
                 try {
@@ -1368,6 +1398,11 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
                 window.uid = "anonymous";
                 window.isOfflineValid = false;
                 window.LLINK_GOOGLE_AUTH_UID = null;
+                window.LLINK_CRYPT_AUTH_UID = null;
+                try {
+                    localStorage.removeItem("llink_offline_google_uid");
+                    localStorage.removeItem("llink_offline_crypt_uid");
+                } catch (_) {}
                 window.dispatchEvent(new Event('llink-auth-state-changed'));
                 if (window.refreshOfflineEligibility) window.refreshOfflineEligibility();
                 if (authBtn) authBtn.innerHTML = `<i data-lucide="log-in" class="w-[1.25rem] h-[1.25rem]"></i>`;
@@ -1890,7 +1925,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
         window.toggleOnline = () => {
             if (window.isOnline) {
                 if (!window.canUseLlinkOffline || !window.canUseLlinkOffline()) {
-                    alert("Le mode hors ligne est disponible uniquement dans l'APK ou le logiciel Llink, avec un compte Google connecté.");
+                    alert("Le mode hors ligne est disponible uniquement dans l'APK ou le logiciel Llink, avec un compte CRYPT ou Google connecté.");
                     return;
                 }
                 window.isOnline = false;
@@ -2674,7 +2709,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
                         if (currentMode !== 'chat') {
                             fullReply = "Le mode hors ligne de cette version est réservé au Chat. Work, Live et les autres modes nécessitent une connexion.";
                         } else if (!window.canUseLlinkOffline || !window.canUseLlinkOffline()) {
-                            fullReply = "Le mode hors ligne exige l'application Android/Windows installée et un compte Google connecté.";
+                            fullReply = "Le mode hors ligne exige l'application Android/Windows installée et un compte CRYPT ou Google connecté.";
                         } else if (window.generateOfflineText) {
                             fullReply = await window.generateOfflineText(txt, loadId, conversationHistory);
                         } else {
@@ -2835,7 +2870,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
             if(!f) return; toggleMediaMenu();
             if(!window.isOnline) {
                 if (!window.canUseLlinkOffline || !window.canUseLlinkOffline()) {
-                    alert("L'OCR local est disponible uniquement dans l'application installée avec un compte Google connecté.");
+                    alert("L'OCR local est disponible uniquement dans l'application installée avec un compte CRYPT ou Google connecté.");
                     e.target.value = '';
                     return;
                 }
