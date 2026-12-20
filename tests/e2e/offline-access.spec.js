@@ -46,7 +46,7 @@ test("le Web n'importe jamais le moteur local et refuse le mode hors ligne", asy
   expect(pageErrors.filter(message => /Dexie|SERVER_URL|Firebase local/i.test(message))).toEqual([]);
 });
 
-test("Capacitor Android exige un compte Google", async ({ page }) => {
+test("Capacitor Android accepte Google ou un compte CRYPT vérifié localement", async ({ page }) => {
   await page.addInitScript(() => {
     window.Capacitor = {
       isNativePlatform: () => true,
@@ -56,32 +56,42 @@ test("Capacitor Android exige un compte Google", async ({ page }) => {
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => typeof window.canUseLlinkOffline === "function");
   const results = await page.evaluate(() => {
-    window.auth = { currentUser: { providerData: [{ providerId: "password" }] } };
+    window.auth = { currentUser: { uid: "crypt-user-1", providerData: [{ providerId: "custom" }] } };
     const passwordOnly = window.canUseLlinkOffline();
-    window.auth = { currentUser: { providerData: [{ providerId: "google.com" }] } };
+    localStorage.setItem("llink_offline_crypt_uid", "crypt-user-1");
+    const crypt = window.canUseLlinkOffline();
+    window.auth = { currentUser: { uid: "another-user", providerData: [{ providerId: "custom" }] } };
+    const otherAccount = window.canUseLlinkOffline();
+    window.auth = { currentUser: { uid: "google-user", providerData: [{ providerId: "google.com" }] } };
     const google = window.canUseLlinkOffline();
-    return { passwordOnly, google, platform: window.LLINK_PLATFORM.kind };
+    return { passwordOnly, crypt, otherAccount, google, platform: window.LLINK_PLATFORM.kind };
   });
   expect(results.platform).toBe("capacitor");
   expect(results.passwordOnly).toBe(false);
+  expect(results.crypt).toBe(true);
+  expect(results.otherAccount).toBe(false);
   expect(results.google).toBe(true);
 });
 
-test("Tauri Windows est une application installée, mais exige toujours Google", async ({ page }) => {
+test("Tauri Windows accepte Google ou un compte CRYPT déjà vérifié", async ({ page }) => {
   await page.addInitScript(() => {
     window.__TAURI_INTERNALS__ = {};
   });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => typeof window.canUseLlinkOffline === "function");
   const results = await page.evaluate(() => {
-    window.auth = { currentUser: { providerData: [] } };
+    window.auth = { currentUser: null };
     const anonymous = window.canUseLlinkOffline();
-    window.auth = { currentUser: { providerData: [{ providerId: "google.com" }] } };
+    window.auth = { currentUser: { uid: "tauri-crypt-user", providerData: [] } };
+    localStorage.setItem("llink_offline_crypt_uid", "tauri-crypt-user");
+    const crypt = window.canUseLlinkOffline();
+    window.auth = { currentUser: { uid: "tauri-google-user", providerData: [{ providerId: "google.com" }] } };
     const google = window.canUseLlinkOffline();
-    return { anonymous, google, platform: window.LLINK_PLATFORM.kind };
+    return { anonymous, crypt, google, platform: window.LLINK_PLATFORM.kind };
   });
   expect(results.platform).toBe("tauri");
   expect(results.anonymous).toBe(false);
+  expect(results.crypt).toBe(true);
   expect(results.google).toBe(true);
 });
 
