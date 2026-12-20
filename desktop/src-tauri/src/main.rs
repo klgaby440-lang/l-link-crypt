@@ -243,7 +243,7 @@ struct DeviceCapabilities {
 fn directory_size(path: &Path) -> u64 {
     let Ok(entries) = fs::read_dir(path) else { return 0 };
     entries.flatten().fold(0u64, |total, entry| {
-        let Ok(metadata) = entry.symlink_metadata() else { return total };
+        let Ok(metadata) = fs::symlink_metadata(entry.path()) else { return total };
         if metadata.file_type().is_symlink() {
             total
         } else if metadata.is_file() {
