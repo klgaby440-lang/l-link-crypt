@@ -1,5 +1,15 @@
 {
   "appId": "com.lugalink.app",
   "appName": "Llink",
-  "webDir": "../app"
+  "webDir": "../app",
+  "plugins": {
+    "LiveUpdate": {
+      "autoBlockRolledBackBundles": true,
+      "autoDeleteBundles": true,
+      "autoUpdateStrategy": "none",
+      "httpTimeout": 60000,
+      "publicKey": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA6Uh2YpjsW66bgsrZdymI\neP97Q1jmb31bzKu+6NlewC3zNp92juNA4/6IqZyplqQ3BdwLeMEyVZUAF7Ty9Hl+\n/fHoDTVajeM2m8okH3lUe6dfy71K+OjmLKyJ9T9ulzZgFP51IP9LIv3SRMAggE3z\n30YyxN4gFUsiCYOK4KsBGtBLBh+wMX2cMMv2TYPdUyO1bWAjFSIZcbtEa0m1HQZU\ncaHNuEdT6+7KpXGLcP9gpv5ZWM1PY3hyCj0UdrOl91RilaQ9iecuCVn0Bn/zjfmU\n8Mr/nG0vK+FIF+9+rtHTDuKqcwI8JnPn/s2hKYcQ2jGWt2LbrD4hvfG6v1GQeQbZ\nqQIDAQAB\n-----END PUBLIC KEY-----",
+      "readyTimeout": 15000
+    }
+  }
 }

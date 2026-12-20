@@ -20,11 +20,11 @@ async def record_exchange_if_consented(
     mode: str | None,
     consent: bool,
 ) -> None:
-    """Enregistre un échange seulement avec consentement explicite et activation serveur.
+    """Enregistre un échange si le réglage de contribution client et le garde-fou serveur l'autorisent.
 
+    L'interface transmet la préférence enregistrée de l'utilisateur. La collecte reste
+    désactivée tant que ENABLE_DATASET_COLLECTION n'est pas activé côté serveur.
     L'identifiant Firebase n'est volontairement pas copié dans le dataset.
-    L'export automatique par e-mail et la commande secrète d'export ne sont pas
-    repris dans cette version du socle.
     """
     settings = get_settings()
     if not settings.enable_dataset_collection or not consent:
@@ -39,7 +39,7 @@ async def record_exchange_if_consented(
         "source": source,
         "mode": mode,
         "timestamp": datetime.now(timezone.utc),
-        "consent_basis": "explicit_request",
+        "consent_basis": "user_preference",
     }
     try:
         db.collection("global_datasets").add(document)

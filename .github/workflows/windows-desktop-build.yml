@@ -50,9 +50,12 @@ jobs:
       - name: Install offline asset dependencies
         working-directory: build-tools
         run: npm install --no-audit --no-fund
+      - name: Install Tauri CLI
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
       - name: Prepare SmolLM, Transformers.js, Firebase, Tesseract and CSS
         run: |
-          node scripts/prepare-offline-assets.mjs
+          node scripts/prepare-offline-assets.mjs --include-tauri-updater
           .\build-tools\node_modules\.bin\tailwindcss.cmd -c tailwind.config.cjs -i scripts/tailwind.input.css -o app/vendor/tailwind.min.css --minify
       - name: Verify model and local browser libraries
         shell: pwsh
@@ -61,10 +64,8 @@ jobs:
           if ((Get-Item app/vendor/transformers.min.js).Length -le 0) { throw "Transformers.js absent" }
           if ((Get-Item app/vendor/tesseract.min.js).Length -le 0) { throw "Tesseract.js absent" }
           if ((Get-Item app/vendor/tailwind.min.css).Length -le 0) { throw "Tailwind CSS absent" }
+          if ((Get-Item app/vendor/tauri-updater-runtime.js).Length -le 0) { throw "Tauri updater runtime absent" }
           if ((Get-Item app/models/onnx-community/SmolLM-135M-Instruct-ONNX/onnx/model_q4.onnx).Length -lt 100000000) { throw "SmolLM ONNX Q4 absent" }
-      - name: Install Tauri CLI
-        working-directory: desktop
-        run: npm install --no-audit --no-fund
       - name: Build Tauri Windows executable (Inno Setup creates the installer)
         working-directory: desktop
         run: npx tauri build --no-bundle --config src-tauri/tauri.conf.json
@@ -94,6 +95,33 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Build signed Tauri NSIS updater bundle
+        id: tauri-updater
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        working-directory: desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
+            "created=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            Write-Host "::warning::TAURI_SIGNING_PRIVATE_KEY is missing; Windows updater assets will not be published."
+            exit 0
+          }
+          npx tauri build --bundles nsis --config src-tauri/tauri.conf.json
+          if ($LASTEXITCODE -ne 0) { throw "La génération du bundle Tauri NSIS signé a échoué." }
+          node ../scripts/create-tauri-updater-manifest.mjs
+          if ($LASTEXITCODE -ne 0) { throw "La création de latest.json a échoué." }
+          "created=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+      - name: Publish signed Tauri updater assets
+        if: steps.tauri-updater.outputs.created == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/Llink-Windows-Updater.nsis.zip
+            artifacts/Llink-Windows-Updater.nsis.zip.sig
+            artifacts/latest.json
       - name: Publish release assets for version tag
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2

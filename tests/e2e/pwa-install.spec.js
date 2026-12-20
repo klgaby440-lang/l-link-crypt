@@ -50,7 +50,7 @@ test("Llink Web est installable sans mettre les données de compte en cache", as
 
   const pwa = await page.evaluate(async () => {
     const registration = await navigator.serviceWorker.ready;
-    const cache = await caches.open("llink-pwa-shell-v2");
+    const cache = await caches.open("llink-pwa-shell-v3");
     const cachedUrls = (await cache.keys()).map(request => new URL(request.url).pathname);
     return {
       scope: registration.scope,
@@ -74,5 +74,6 @@ test("Llink Web est installable sans mettre les données de compte en cache", as
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.locator("#llink-offline")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Llink est hors connexion" })).toBeVisible();
+  await expect(page.locator("#llink-offline .note")).toContainText("compte CRYPT ou Google");
   await page.context().setOffline(false);
 });

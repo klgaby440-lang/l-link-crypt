@@ -176,7 +176,7 @@ class ChatPayload(BaseModel):
     source: Optional[str] = Field(default="soko_master", max_length=100)
     source_language: Optional[str] = Field(default=None, min_length=2, max_length=16, pattern=r"^[A-Za-z0-9-]+$")
     target_language: Optional[str] = Field(default=None, min_length=2, max_length=16, pattern=r"^[A-Za-z0-9-]+$")
-    # Aucun entraînement/jeu de données sans demande explicite.
+    # Contrat API fermé par défaut ; l'interface transmet la préférence de contribution choisie.
     data_collection_consent: bool = False
 
 

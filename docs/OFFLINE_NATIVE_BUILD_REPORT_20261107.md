@@ -24,7 +24,8 @@ Le site Web reste en ligne uniquement. Le mode Work hors ligne et le Live hors l
 - Le dispatch hors ligne est limité au mode Chat ; Work, Live et les autres modes affichent qu'une connexion est nécessaire.
 
 ### 2.2 Authentification et plateforme
-- Vérification au moment de chaque génération : Capacitor Android ou Tauri, et compte Firebase lié au fournisseur Google.
+- Vérification au moment de chaque génération : Capacitor Android ou Tauri, et session Firebase Google ou compte CRYPT/Think précédemment vérifié sur l'appareil.
+- Pour CRYPT/Think, le dernier UID ayant présenté des claims valides est conservé localement. Le marqueur ne permet pas à un autre UID d'utiliser le mode hors ligne et est effacé lors de la déconnexion.
 - La disponibilité hors ligne est indépendante du forfait cloud.
 - Le site Web ne peut pas satisfaire le contrôle de plateforme, même avec un compte Google.
 - Le basculement réseau s'appuie sur `navigator.onLine` et sur les événements `online` / `offline`.

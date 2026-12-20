@@ -39,6 +39,8 @@
     writeScript("./vendor/marked.umd.js");
     writeScript("./vendor/purify.min.js");
     writeScript("./vendor/firebase-runtime.js");
+    if (isCapacitor) writeScript("./vendor/capacitor-live-update-runtime.js");
+    if (isTauri) writeScript("./vendor/tauri-updater-runtime.js");
     writeScript("./offline/resource-manager.js?v=local-engine-foundation-1");
     writeScript("./offline-engine.js");
     writeScript("./offline/local-engine.js?v=local-engine-foundation-1");

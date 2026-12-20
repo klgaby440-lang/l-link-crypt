@@ -14,14 +14,30 @@
 
   function hasGoogleAccount() {
     const user = window.auth && window.auth.currentUser;
-    return !!(user && (
+    if (!user) return false;
+    const uid = String(user.uid || "");
+    let cachedUid = "";
+    try { cachedUid = localStorage.getItem("llink_offline_google_uid") || ""; } catch (_) {}
+    return !!(uid && (
       (Array.isArray(user.providerData) && user.providerData.some(item => item && item.providerId === "google.com")) ||
-      window.LLINK_GOOGLE_AUTH_UID === user.uid
+      window.LLINK_GOOGLE_AUTH_UID === uid ||
+      cachedUid === uid
     ));
   }
 
+  function hasCryptAccount() {
+    const user = window.auth && window.auth.currentUser;
+    if (!user || !user.uid) return false;
+    const uid = String(user.uid);
+    let cachedUid = "";
+    try { cachedUid = localStorage.getItem("llink_offline_crypt_uid") || ""; } catch (_) {}
+    // Le marqueur n'est écrit qu'après lecture d'un custom claim CRYPT/Think valide.
+    // Il reste lié à l'UID Firebase actuellement authentifié sur cet appareil.
+    return window.LLINK_CRYPT_AUTH_UID === uid || cachedUid === uid;
+  }
+
   function canUseOffline() {
-    return isInstalledApp() && hasGoogleAccount();
+    return isInstalledApp() && (hasGoogleAccount() || hasCryptAccount());
   }
 
   function refreshEligibility() {
@@ -30,7 +46,8 @@
       detail: {
         eligible: window.isOfflineValid,
         installed: isInstalledApp(),
-        googleAccount: hasGoogleAccount()
+        googleAccount: hasGoogleAccount(),
+        cryptAccount: hasCryptAccount()
       }
     }));
     if (typeof window.updateOfflineUI === "function") window.updateOfflineUI();
@@ -69,7 +86,7 @@
   }
 
   async function loadLocalModel(loadingId) {
-    if (!canUseOffline()) throw new Error("Connecte-toi avec Google dans l'application Llink installée pour utiliser le mode hors ligne.");
+    if (!canUseOffline()) throw new Error("Connecte-toi avec ton compte CRYPT ou Google dans l'application Llink installée pour utiliser le mode hors ligne.");
     if (modelInstance) return modelInstance;
     if (!modelPromise) {
       modelPromise = (async () => {
@@ -123,7 +140,7 @@
   }
 
   async function generate(prompt, loadingId, history) {
-    if (!canUseOffline()) throw new Error("Mode hors ligne réservé à l'APK ou au logiciel Llink avec un compte Google connecté.");
+    if (!canUseOffline()) throw new Error("Mode hors ligne réservé à l'APK ou au logiciel Llink avec un compte CRYPT ou Google connecté.");
     const run = async () => {
       const model = await loadLocalModel(loadingId);
       setStatus(loadingId, "SmolLM réfléchit localement…");
@@ -146,7 +163,7 @@
   }
 
   async function runOCR(file) {
-    if (!canUseOffline()) throw new Error("OCR local réservé à l'application Llink installée avec un compte Google.");
+    if (!canUseOffline()) throw new Error("OCR local réservé à l'application Llink installée avec un compte CRYPT ou Google.");
     if (!ocrPromise) {
       ocrPromise = loadScript("./vendor/tesseract.min.js", "llink-tesseract-runtime").then(() => {
         if (!window.Tesseract || typeof window.Tesseract.recognize !== "function") {
@@ -185,6 +202,7 @@
 
   window.isLlinkInstalledApp = isInstalledApp;
   window.hasLlinkGoogleAccount = hasGoogleAccount;
+  window.hasLlinkCryptAccount = hasCryptAccount;
   window.canUseLlinkOffline = canUseOffline;
   window.refreshOfflineEligibility = refreshEligibility;
   window.generateOfflineText = generate;
@@ -193,6 +211,7 @@
     model: MODEL_NAME,
     isInstalledApp,
     hasGoogleAccount,
+    hasCryptAccount,
     canUseOffline,
     refreshEligibility,
     unload: () => window.LlinkResourceManager

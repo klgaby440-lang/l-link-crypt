@@ -1,0 +1,12 @@
+{
+  "identifier": "default",
+  "description": "Default permissions for the Llink desktop window, including signed updates and restart.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "updater:default",
+    "process:default"
+  ]
+}

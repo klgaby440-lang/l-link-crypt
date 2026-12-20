@@ -1034,7 +1034,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
             const user=auth.currentUser;
             if(!user){label.textContent="Se connecter";return;}
             try{
-              const result=await user.getIdTokenResult(true);
+              const result=await user.getIdTokenResult();
               label.textContent=result.claims?.crypt_id || result.claims?.think_id || "Connecté";
             }catch(_){label.textContent="Connecté";}
         };
@@ -1335,20 +1335,50 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
                         console.error("Retour sécurisé vers Llink impossible :", error);
                     }
                 }
-                if (window.LLINK_PLATFORM?.isTauri && !window.LLINK_PLATFORM?.isCapacitor) {
+                window.isLoggedIn = true;
+                window.uid = user.uid;
+                // Lire les claims sans forcer leur renouvellement : un démarrage hors ligne
+                // peut reprendre le dernier droit CRYPT déjà vérifié sur cet appareil.
+                if (window.LLINK_PLATFORM?.isNative) {
                     try {
-                        const tokenResult = await user.getIdTokenResult(true);
-                        window.LLINK_GOOGLE_AUTH_UID = tokenResult.claims?.llink_google_verified === true ? user.uid : null;
+                        const tokenResult = await user.getIdTokenResult();
+                        const claims = tokenResult?.claims || {};
+                        const cryptId = String(claims.crypt_id || "");
+                        const validCryptClaim =
+                            claims.auth_source === "think" &&
+                            Number(claims.think_user_id) > 0 &&
+                            /^INK_[A-HJ-NP-Z2-9]{15}$/.test(cryptId);
+                        if (validCryptClaim) {
+                            window.LLINK_CRYPT_AUTH_UID = user.uid;
+                            try { localStorage.setItem("llink_offline_crypt_uid", user.uid); } catch (_) {}
+                        } else {
+                            window.LLINK_CRYPT_AUTH_UID =
+                                localStorage.getItem("llink_offline_crypt_uid") === user.uid ? user.uid : null;
+                        }
+                        if (claims.llink_google_verified === true) {
+                            window.LLINK_GOOGLE_AUTH_UID = user.uid;
+                            try { localStorage.setItem("llink_offline_google_uid", user.uid); } catch (_) {}
+                        } else {
+                            window.LLINK_GOOGLE_AUTH_UID =
+                                localStorage.getItem("llink_offline_google_uid") === user.uid ? user.uid : null;
+                        }
                     } catch (error) {
-                        window.LLINK_GOOGLE_AUTH_UID = null;
-                        console.warn("Impossible de lire les autorisations hors ligne :", error);
+                        window.LLINK_CRYPT_AUTH_UID =
+                            localStorage.getItem("llink_offline_crypt_uid") === user.uid ? user.uid : null;
+                        window.LLINK_GOOGLE_AUTH_UID =
+                            localStorage.getItem("llink_offline_google_uid") === user.uid ? user.uid : null;
+                        console.warn("Mode hors ligne : reprise des autorisations locales mises en cache.", error);
                     }
                 }
-                window.isLoggedIn = true;
                 window.dispatchEvent(new Event('llink-auth-state-changed'));
                 if (window.refreshOfflineEligibility) window.refreshOfflineEligibility();
-                window.authToken = await user.getIdToken(); 
-                window.uid = user.uid;
+                try {
+                    window.authToken = await user.getIdToken();
+                } catch (tokenError) {
+                    // Le moteur local n'a pas besoin d'un jeton API renouvelé pour fonctionner.
+                    window.authToken = null;
+                    console.warn("Jeton cloud indisponible ; session locale conservée.", tokenError);
+                }
                 if (authBtn) authBtn.innerHTML = user.photoURL ? `<img src="${user.photoURL}" alt="User" class="w-full h-full object-cover rounded-full">` : `<i data-lucide="user-round" class="w-[1.25rem] h-[1.25rem]"></i>`;
                 
                 try {
@@ -1368,6 +1398,11 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
                 window.uid = "anonymous";
                 window.isOfflineValid = false;
                 window.LLINK_GOOGLE_AUTH_UID = null;
+                window.LLINK_CRYPT_AUTH_UID = null;
+                try {
+                    localStorage.removeItem("llink_offline_google_uid");
+                    localStorage.removeItem("llink_offline_crypt_uid");
+                } catch (_) {}
                 window.dispatchEvent(new Event('llink-auth-state-changed'));
                 if (window.refreshOfflineEligibility) window.refreshOfflineEligibility();
                 if (authBtn) authBtn.innerHTML = `<i data-lucide="log-in" class="w-[1.25rem] h-[1.25rem]"></i>`;
@@ -1406,6 +1441,21 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
             libraryFolders: 'id, ownerUid, createdAt, pendingSync, pendingDelete',
             libraryAssets: 'id, ownerUid, name, type, createdAt'
         });
+        // Version 7 : file persistante pour reprendre les sauvegardes cloud après une coupure.
+        db.version(7).stores({
+            chats: '++id, title, time, mode, syncId, ownerUid, favorite, pendingFavoriteSync',
+            msgs: '++id, chatId, role, text',
+            deletedChats: '[uid+syncId], uid, syncId, deletedAt',
+            workProjects: '++id, cloudId, ownerUid, name, updatedAt, pendingSync',
+            workFiles: '++id, cloudId, ownerUid, projectId, path, name, updatedAt, pendingSync',
+            workFileVersions: '++id, fileId, version, createdAt',
+            plannerTasks: 'id, ownerUid, updatedAt, pendingSync, pendingUpdate, pendingDelete',
+            libraryFolders: 'id, ownerUid, createdAt, pendingSync, pendingDelete',
+            libraryAssets: 'id, ownerUid, name, type, createdAt',
+            pendingChatSync: '[uid+syncId], uid, syncId, chatId, updatedAt'
+        });
+        // Accessible aux modules de sauvegarde chargés en bas de page.
+        window.LLINK_DB = db;
         
         const SERVER_URL = "https://llink-usz9.onrender.com";
         // Contrat public pour les scripts séparés, notamment workspace.js.
@@ -1423,6 +1473,12 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
                 headers.Authorization = `Bearer ${token}`;
             }
             return headers;
+        }
+
+        // Activé par défaut sur l'interface ; le choix "0" est conservé dans ce navigateur.
+        // Le backend exige également ENABLE_DATASET_COLLECTION=true avant tout enregistrement.
+        function llinkDataCollectionEnabled() {
+            return localStorage.getItem('llink_data_collection_consent') !== '0';
         }
         let curChatId = null;
         window.isOnline = navigator.onLine; let currentMode = 'chat';
@@ -1668,32 +1724,120 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
             }
         }
 
+        async function queueChatSync(uid, syncId, chatId) {
+            if (!uid || !syncId || !db.pendingChatSync) return;
+            await db.pendingChatSync.put({
+                uid: String(uid),
+                syncId: String(syncId),
+                chatId: chatId == null ? null : chatId,
+                updatedAt: Date.now()
+            });
+        }
+
+        async function sendQueuedChatSync(item) {
+            const activeUser = window.auth && window.auth.currentUser;
+            if (!activeUser || !window.isLoggedIn || activeUser.uid !== item.uid ||
+                localStorage.getItem('llink_sync') === '0' || !navigator.onLine) return false;
+
+            const tombstone = await db.deletedChats.get([item.uid, item.syncId]);
+            if (tombstone) {
+                await db.pendingChatSync.delete([item.uid, item.syncId]);
+                return true;
+            }
+
+            let chat = item.chatId != null ? await db.chats.get(item.chatId) : null;
+            if (!chat) chat = await db.chats.where('syncId').equals(String(item.syncId)).first();
+            if (!chat || (chat.ownerUid && chat.ownerUid !== activeUser.uid)) {
+                await db.pendingChatSync.delete([item.uid, item.syncId]);
+                return true;
+            }
+
+            const syncId = String(chat.syncId || item.syncId);
+            const messages = await db.msgs.where('chatId').equals(chat.id).toArray();
+            messages.sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
+            const syncPayload = {
+                ...chat,
+                syncId,
+                messages: messages.slice(-200).map(message => ({
+                    id: message.id,
+                    role: message.role,
+                    text: String(message.text || ''),
+                    ...(Array.isArray(message.attachments) ? { attachments: message.attachments } : {})
+                }))
+            };
+            delete syncPayload.ownerUid;
+            delete syncPayload.pendingFavoriteSync;
+
+            const response = await fetch(SERVER_URL + '/api/history/sync', {
+                method: 'POST',
+                headers: await llinkAuthHeaders(true),
+                body: JSON.stringify(syncPayload),
+                cache: 'no-store'
+            });
+            if (!response.ok) throw new Error('Synchronisation historique HTTP ' + response.status);
+
+            await db.chats.update(chat.id, { ownerUid: activeUser.uid, syncId });
+            await db.pendingChatSync.delete([item.uid, item.syncId]);
+            return true;
+        }
+
         async function syncChatToServer(chat) {
             const activeUser = window.auth && window.auth.currentUser;
             if (!activeUser || !window.isLoggedIn || localStorage.getItem('llink_sync') === '0' || !chat) return;
             if (chat.ownerUid && chat.ownerUid !== activeUser.uid) return;
-            if (!chat.syncId) {
-                // Les anciennes conversations gardent leur clé Firestore historique.
-                chat.syncId = chat.id != null ? String(chat.id) : createChatSyncId();
-                if (chat.id != null) await db.chats.update(chat.id, { syncId: chat.syncId });
-            }
-            const pending = await db.deletedChats.get([activeUser.uid, String(chat.syncId)]);
-            if (pending) return;
-            await db.chats.update(chat.id, { ownerUid: activeUser.uid });
-            const syncPayload = { ...chat };
-            delete syncPayload.ownerUid;
+
             try {
-                const response = await fetch(SERVER_URL + '/api/history/sync', {
-                    method: 'POST',
-                    headers: await llinkAuthHeaders(true),
-                    body: JSON.stringify(syncPayload)
-                });
-                if (!response.ok) throw new Error('Synchronisation historique HTTP ' + response.status);
-            } catch(e) {
-                console.warn('Synchronisation de l’historique Llink impossible :', e);
+                if (!chat.syncId) {
+                    chat.syncId = chat.id != null ? String(chat.id) : createChatSyncId();
+                }
+                if (chat.id != null) {
+                    await db.chats.update(chat.id, {
+                        syncId: chat.syncId,
+                        ownerUid: activeUser.uid
+                    });
+                }
+                const item = {
+                    uid: activeUser.uid,
+                    syncId: String(chat.syncId),
+                    chatId: chat.id == null ? null : chat.id,
+                    updatedAt: Date.now()
+                };
+                // Le point essentiel : la file est écrite localement AVANT la requête réseau.
+                await queueChatSync(item.uid, item.syncId, item.chatId);
+                if (!navigator.onLine) return;
+                await sendQueuedChatSync(item);
+            } catch (error) {
+                // La tâche reste dans IndexedDB ; elle sera reprise à la reconnexion.
+                console.warn('Sauvegarde cloud Llink en attente :', error);
             }
         }
 
+        async function flushPendingChatSyncs() {
+            const activeUser = window.auth && window.auth.currentUser;
+            if (!activeUser || !window.isLoggedIn ||
+                localStorage.getItem('llink_sync') === '0' || !navigator.onLine ||
+                !db.pendingChatSync) return { queued: 0, synced: 0 };
+
+            await flushPendingChatDeletions();
+
+            // Ne revendique jamais les conversations locales sans propriétaire :
+            // seules les opérations déjà mises en file sous cet UID sont envoyées.
+            // Cela évite de mélanger les données d'un autre utilisateur d'un appareil partagé.
+            const pending = await db.pendingChatSync.where('uid').equals(activeUser.uid).toArray();
+            let synced = 0;
+            for (const item of pending) {
+                try {
+                    if (await sendQueuedChatSync(item)) synced++;
+                } catch (error) {
+                    // Une erreur isolée ne bloque pas les autres conversations.
+                    console.warn('Sauvegarde cloud en attente pour ' + item.syncId + ':', error);
+                }
+            }
+            return { queued: pending.length, synced };
+        }
+
+        window.syncChatToServer = syncChatToServer;
+        window.flushPendingChatSyncs = flushPendingChatSyncs;
         async function importRemoteChat(remoteChat) {
             if (!remoteChat || typeof remoteChat !== 'object') return;
             const syncId = String(remoteChat.syncId || remoteChat.cloud_id || remoteChat.id || '');
@@ -1747,6 +1891,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
                 const activeUser = window.auth ? window.auth.currentUser : null;
                 if (!activeUser) return;
                 await flushPendingChatDeletions();
+                await flushPendingChatSyncs();
                 const pending = db.deletedChats
                     ? await db.deletedChats.where('uid').equals(activeUser.uid).toArray()
                     : [];
@@ -1780,7 +1925,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
         window.toggleOnline = () => {
             if (window.isOnline) {
                 if (!window.canUseLlinkOffline || !window.canUseLlinkOffline()) {
-                    alert("Le mode hors ligne est disponible uniquement dans l'APK ou le logiciel Llink, avec un compte Google connecté.");
+                    alert("Le mode hors ligne est disponible uniquement dans l'APK ou le logiciel Llink, avec un compte CRYPT ou Google connecté.");
                     return;
                 }
                 window.isOnline = false;
@@ -2073,7 +2218,14 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
         function toggleLibraryMenu(){if(libraryActiveTab==='Images')document.getElementById('library-import-input')?.click();else createLibraryFolder();}
         function escapeHubText(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
         window.toggleChatFavorite=async function(id,event){if(event)event.stopPropagation();const c=await db.chats.get(Number(id));if(!c)return;await db.chats.update(c.id,{favorite:!c.favorite,pendingFavoriteSync:true,ownerUid:window.auth?.currentUser?.uid||c.ownerUid||null});if(hubCloudReady()&&localStorage.getItem('llink_sync')!=='0')await flushLibraryFavorites(hubOwnerUid());if(typeof window.loadHistory==='function')await window.loadHistory();if(document.getElementById('library-hub')?.classList.contains('active'))await loadLibraryData();};
-        window.addEventListener('online',()=>{if(document.getElementById('planner-hub')?.classList.contains('active'))loadPlannerTasks();if(document.getElementById('library-hub')?.classList.contains('active'))loadLibraryData();});
+        window.addEventListener('online',()=>{
+            window.isOnline = true;
+            if (window.auth?.currentUser && window.isLoggedIn && window.flushPendingChatSyncs) {
+                window.flushPendingChatSyncs().catch(error => console.warn('Reprise de la sauvegarde Llink :', error));
+            }
+            if(document.getElementById('planner-hub')?.classList.contains('active'))loadPlannerTasks();
+            if(document.getElementById('library-hub')?.classList.contains('active'))loadLibraryData();
+        });
         function showPlannerHelp(){openHelpPage();}
         function filterSettings(q){const query=(q||'').toLowerCase();const panel=document.querySelector('#settings-modal .settings-panel');if(!panel)return;panel.querySelectorAll('.space-y-\[0\.45rem\] > button, .space-y-\[0\.45rem\] > .hub-section-label').forEach(el=>{el.style.display=!query||el.innerText.toLowerCase().includes(query)?'':'none';});}
 
@@ -2478,11 +2630,14 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
                         attachments: attachmentMetadata
                     });
 
-                    if(window.isLoggedIn) {
-                        const userPromptsCount = await db.msgs.where('role').equals('user').count();
-                        if (localStorage.getItem('llink_auto_export') !== '0' && userPromptsCount > 0 && userPromptsCount % 50 === 0) {
-                            window.exportDatasetJSON();
-                            setTimeout(() => alert(`🎉 Cap des ${userPromptsCount} prompts atteint ! Ton dataset JSON a été exporté automatiquement.`), 1000);
+                    // Le message reste local même si le réseau tombe ; la file cloud est persistée.
+                    if (window.isLoggedIn && typeof window.syncChatToServer === 'function') {
+                        const partialChat = await db.chats.get(curChatId);
+                        if (partialChat) {
+                            partialChat.messages = (await db.msgs.where('chatId').equals(curChatId).toArray()).slice(-200);
+                            window.syncChatToServer(partialChat).catch(error =>
+                                console.warn('Sauvegarde du message en attente :', error)
+                            );
                         }
                     }
 
@@ -2503,6 +2658,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
                                 level: (window.llThink ? llThink.level() : 'velora'),
                                 effort: (window.llThink ? llThink.effort() : 'normal'),
                                 preferences: prefs,
+                                data_collection_consent: llinkDataCollectionEnabled(),
                                 source: 'llik_web',
                                 source_language: currentMode === 'translate' ? (document.getElementById('source-lang')?.value || 'fr') : null,
                                 target_language: currentMode === 'translate' ? (document.getElementById('target-lang')?.value || 'en') : null
@@ -2553,7 +2709,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
                         if (currentMode !== 'chat') {
                             fullReply = "Le mode hors ligne de cette version est réservé au Chat. Work, Live et les autres modes nécessitent une connexion.";
                         } else if (!window.canUseLlinkOffline || !window.canUseLlinkOffline()) {
-                            fullReply = "Le mode hors ligne exige l'application Android/Windows installée et un compte Google connecté.";
+                            fullReply = "Le mode hors ligne exige l'application Android/Windows installée et un compte CRYPT ou Google connecté.";
                         } else if (window.generateOfflineText) {
                             fullReply = await window.generateOfflineText(txt, loadId, conversationHistory);
                         } else {
@@ -2714,7 +2870,7 @@ html:not(.dark) #settings-modal.settings-overlay{background:rgba(30,34,42,.16) !
             if(!f) return; toggleMediaMenu();
             if(!window.isOnline) {
                 if (!window.canUseLlinkOffline || !window.canUseLlinkOffline()) {
-                    alert("L'OCR local est disponible uniquement dans l'application installée avec un compte Google connecté.");
+                    alert("L'OCR local est disponible uniquement dans l'application installée avec un compte CRYPT ou Google connecté.");
                     e.target.value = '';
                     return;
                 }
@@ -3499,6 +3655,7 @@ window.startLlinkSubscriptionCheckout = async function(){ window.openCreditWalle
 #ll-think .lt-seg>div[aria-checked="true"]{background:var(--bg);color:var(--fg);box-shadow:0 1px 4px rgba(0,0,0,.18)}
 #ll-think .lt-hint{font-size:12px;color:var(--mut);margin-top:8px;text-align:center}
 </style>
+    <script src="./data-backup.js?v=reliable-backup-1"></script>
 </body>
 
 <div id="live-video-call" class="live-video-overlay" aria-hidden="true">
@@ -4786,7 +4943,7 @@ html.dark #llset{--ls-bg:#111214;--ls-card:#26272b;--ls-text:#f6f7f9;--ls-mut:#a
     <div class="ls-search" id="ls-search"><i data-lucide="search"></i><input id="ls-search-input" type="text" placeholder="Rechercher dans les paramètres" autocomplete="off"></div>
   </div>
 </div>
-<script id="llink-settings-v22-js">
+<script id="llink-settings-v23-js">
 (function(){
 'use strict';
 var root=document.documentElement;
@@ -5065,11 +5222,17 @@ var VIEWS={
     if(view==='storage')fill('ls-storage',[['Espace utilisé',used],['Espace disponible',quota],['Discussions',c],['Messages',m]]);
   }},
   privacy:{title:'Centre de confidentialité',html:function(){
-    return note("Tes préférences locales sont conservées sur cet appareil. Évite de saisir des informations sensibles dans les discussions si tu ne souhaites pas les partager avec le service utilisé.")+
-      '<div class="ls-card">'+tog('llink_sync','Synchroniser mon historique','Sauvegarde tes discussions sur le serveur quand tu es connecté','1')+tog('llink_auto_export','Export automatique','Télécharge un fichier JSON tous les 50 messages envoyés','1')+'</div>';
-  }},
+     return note("Tes préférences locales sont conservées sur cet appareil. Évite de saisir des informations sensibles dans les discussions si tu ne souhaites pas les partager avec le service utilisé.")+
+       '<div class="ls-card">'+
+       tog('llink_sync','Sauvegarder mes conversations dans le cloud','Les discussions restent sur cet appareil. Active cette option pour les synchroniser avec ton compte et reprendre les envois après une coupure.','1')+
+       tog('llink_data_collection_consent','Partager mes échanges pour améliorer Llink','Activé par défaut. Lorsque la collecte est autorisée côté serveur, les nouveaux échanges du mode Chat (message et réponse) peuvent être ajoutés au jeu de données d’amélioration. Tu peux désactiver ce partage ici à tout moment.','1')+
+       '</div>'+
+       note("Le partage pour l’amélioration est distinct de la sauvegarde cloud. La désactivation bloque les nouvelles contributions, mais ne supprime pas les échanges déjà collectés.")+
+       note("La collecte dépend aussi du réglage ENABLE_DATASET_COLLECTION côté serveur. Le mode Work n’est pas inclus dans cette collecte.")+
+       note("Ce choix est conservé sur cet appareil. Vérifie-le séparément sur tes autres appareils.");
+   }},
   data:{title:'Historique et données',html:function(){
-    return note("Exporte les données enregistrées dans ton compte et sur cet appareil. Les suppressions cloud sont synchronisées quand une connexion est disponible.")+btn('exportdata','Exporter mes données (appareil + cloud)','download','primary')+btn('deleteall','Supprimer toutes mes discussions','trash-2','danger')+sec('Compte')+btn('deleteaccount','Supprimer mon compte et mes données','user-x','danger')+note("La suppression du compte est définitive. Une reconnexion récente est exigée pour la confirmer.");
+    return note("Crée une copie complète des données locales et cloud : conversations, projets Work, fichiers, versions, bibliothèque, tâches et préférences prises en charge. Les données cloud sont ajoutées quand le compte est connecté et le serveur disponible.")+btn('exportdata','Télécharger une sauvegarde complète','download','primary')+btn('deleteall','Supprimer toutes mes discussions','trash-2','danger')+sec('Compte')+btn('deleteaccount','Supprimer mon compte et mes données','user-x','danger')+note("La suppression du compte est définitive. Une reconnexion récente est exigée pour la confirmer.");
   }},
   ads:{title:'Gestion des publicités',html:function(){
     return '<div class="ls-card">'+tog('llink_ads','Annonces personnalisées','Autoriser la personnalisation si des annonces apparaissent','0')+'</div>'+note("Llink n'affiche aucune publicité pour le moment. Ce réglage sera appliqué si des annonces sont ajoutées.");
@@ -5133,6 +5296,9 @@ async function toggle(key,def){
     if(p!=='granted'){alert("Autorisation refusée par le navigateur.");render(true);return;}
   }
   LS.set(key,next?'1':'0');
+  if(key==='llink_sync' && next && window.flushPendingChatSyncs) {
+    window.flushPendingChatSyncs().catch(error => console.warn('Reprise de la sauvegarde Llink :', error));
+  }
   if(key==='llink_reduce_motion')applyMotion();
   render(true);
 }
@@ -5172,7 +5338,7 @@ var A={
   },
   resetall:function(){
     if(!confirm('Réinitialiser tous les réglages Llink de cet appareil ? Tes discussions ne seront pas supprimées.'))return;
-    try{Object.keys(localStorage).filter(function(k){return k.indexOf('llink_')===0;}).forEach(function(k){localStorage.removeItem(k);});}catch(e){}
+    try{Object.keys(localStorage).filter(function(k){return k.indexOf('llink_')===0 && k!=='llink_data_collection_consent';}).forEach(function(k){localStorage.removeItem(k);});}catch(e){}
     location.reload();
   },
   exportdata:async function(){if(window.exportLlinkDataJSON)await window.exportLlinkDataJSON();},

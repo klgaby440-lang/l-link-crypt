@@ -60,9 +60,12 @@ jobs:
       - name: Install pinned build dependencies
         working-directory: build-tools
         run: npm install --no-audit --no-fund
-      - name: Prepare local runtime, SmolLM ONNX, Firebase, Tesseract and CSS
+      - name: Install Capacitor dependencies
+        working-directory: capacitor
+        run: npm install --no-audit --no-fund
+      - name: Prepare local runtime, SmolLM ONNX, Firebase, Tesseract, CSS and Live Update
         run: |
-          node scripts/prepare-offline-assets.mjs
+          node scripts/prepare-offline-assets.mjs --include-capacitor-live-update
           npx --yes tailwindcss@3.4.17 -c tailwind.config.cjs -i scripts/tailwind.input.css -o app/vendor/tailwind.min.css --minify
       - name: Verify local assets
         run: |
@@ -70,12 +73,10 @@ jobs:
           test -s app/vendor/transformers.min.js
           test -s app/vendor/tesseract.min.js
           test -s app/vendor/tailwind.min.css
+          test -s app/vendor/capacitor-live-update-runtime.js
           test -s app/models/onnx-community/SmolLM-135M-Instruct-ONNX/onnx/model_q4.onnx
           test -s app/tessdata/fra.traineddata
           test -s app/tessdata/eng.traineddata
-      - name: Install Capacitor dependencies
-        working-directory: capacitor
-        run: npm ci
       - name: Add Android platform when missing
         working-directory: capacitor
         run: |
@@ -98,6 +99,30 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Package and sign Android Live Update bundle
+        id: live-update
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          CAPACITOR_LIVE_UPDATE_PRIVATE_KEY: ${{ secrets.CAPACITOR_LIVE_UPDATE_PRIVATE_KEY }}
+        run: |
+          if [ -z "${CAPACITOR_LIVE_UPDATE_PRIVATE_KEY}" ]; then
+            echo "created=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::CAPACITOR_LIVE_UPDATE_PRIVATE_KEY is missing; the APK will be published without OTA assets."
+            exit 0
+          fi
+          mkdir -p artifacts
+          KEY_FILE="$RUNNER_TEMP/capacitor-live-update-private.pem"
+          printf '%s' "$CAPACITOR_LIVE_UPDATE_PRIVATE_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          ZIP_FILE="$RUNNER_TEMP/Llink-Android-LiveUpdate.zip"
+          (cd app && zip -qr "$ZIP_FILE" .)
+          cp "$ZIP_FILE" artifacts/Llink-Android-LiveUpdate.zip
+          sha256sum "$ZIP_FILE" | awk '{print $1}' > artifacts/Llink-Android-LiveUpdate.zip.sha256
+          openssl dgst -sha256 -sign "$KEY_FILE" -out "$RUNNER_TEMP/live-update.sig.bin" "$ZIP_FILE"
+          base64 -w0 "$RUNNER_TEMP/live-update.sig.bin" > artifacts/Llink-Android-LiveUpdate.zip.sig
+          rm -f "$KEY_FILE" "$RUNNER_TEMP/live-update.sig.bin"
+          echo "created=true" >> "$GITHUB_OUTPUT"
       - name: Publish release assets for version tag
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
@@ -106,3 +131,11 @@ jobs:
           generate_release_notes: true
           files: |
             capacitor/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish signed Android Live Update assets
+        if: steps.live-update.outputs.created == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/Llink-Android-LiveUpdate.zip
+            artifacts/Llink-Android-LiveUpdate.zip.sha256
+            artifacts/Llink-Android-LiveUpdate.zip.sig
