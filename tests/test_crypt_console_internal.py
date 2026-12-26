@@ -32,3 +32,57 @@ def test_crypt_console_internal_routes_require_firestore(monkeypatch):
             headers={"X-CRYPT-CONSOLE-TOKEN": os.environ["CRYPT_CONSOLE_SERVICE_TOKEN"]},
         )
     assert response.status_code == 503
+
+
+def test_crypt_console_can_batch_check_linked_llink_accounts(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("CRYPT_CONSOLE_SERVICE_TOKEN", "console-service-secret-" + ("x" * 40))
+
+    class Snapshot:
+        exists = True
+        def to_dict(self):
+            return {"online_balance": 12, "offline_balance": 3, "credit_debt": 0}
+
+    class Document:
+        def get(self):
+            return Snapshot()
+
+    class Collection:
+        def document(self, uid):
+            assert uid == "think_thk-abcdef123456"
+            return Document()
+
+    class FakeFirestore:
+        def collection(self, name):
+            assert name == "llink_credit_wallets"
+            return Collection()
+
+    monkeypatch.setattr(crypt_console, "get_db", lambda: FakeFirestore())
+    monkeypatch.setattr(
+        crypt_console.firebase_auth, "get_user",
+        lambda uid: SimpleNamespace(disabled=False),
+    )
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/api/internal/crypt-console/users/status",
+            headers={"X-CRYPT-CONSOLE-TOKEN": os.environ["CRYPT_CONSOLE_SERVICE_TOKEN"]},
+            json={"think_ids": ["THK-ABCDEF123456"]},
+        )
+    assert response.status_code == 200, response.text
+    account = response.json()["data"][0]
+    assert account["firebase"] == {"exists": True, "disabled": False}
+    assert account["wallet_exists"] is True
+    assert account["wallet"]["online_balance"] == 12
+    assert "password" not in str(account)
+
+
+def test_crypt_console_batch_status_rejects_invalid_think_ids(monkeypatch):
+    monkeypatch.setenv("CRYPT_CONSOLE_SERVICE_TOKEN", "console-service-secret-" + ("x" * 40))
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/api/internal/crypt-console/users/status",
+            headers={"X-CRYPT-CONSOLE-TOKEN": os.environ["CRYPT_CONSOLE_SERVICE_TOKEN"]},
+            json={"think_ids": ["not-a-think-id"]},
+        )
+    assert response.status_code == 422
