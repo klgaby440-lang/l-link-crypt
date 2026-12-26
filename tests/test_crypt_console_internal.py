@@ -42,6 +42,7 @@ def test_crypt_console_can_batch_check_linked_llink_accounts(monkeypatch):
     class Snapshot:
         def __init__(self, uid):
             self.id = uid
+            self.exists = True
         def to_dict(self):
             return {"online_balance": 12, "offline_balance": 3, "credit_debt": 0}
 
