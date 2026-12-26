@@ -168,7 +168,7 @@ def crypt_console_user_accounts_status(
     """Présence Firebase et portefeuille des comptes Think utilisés par Llink."""
     _require_console_service(x_crypt_console_token)
     raw_ids = payload.get("think_ids")
-    if not isinstance(raw_ids, list) or len(raw_ids) > 200:
+    if not isinstance(raw_ids, list) or not 1 <= len(raw_ids) <= 200:
         raise HTTPException(status_code=422, detail="think_ids doit être une liste de 1 à 200 identifiants.")
     normalized_ids = []
     for raw in raw_ids:
