@@ -158,3 +158,70 @@ def crypt_console_user_status(
         "status": True,
         "data": {"think_id": normalized, "enabled": not bool(user.disabled)},
     }
+
+
+@router.post("/users/status")
+def crypt_console_user_accounts_status(
+    payload: dict[str, Any],
+    x_crypt_console_token: str | None = Header(default=None, alias="X-CRYPT-CONSOLE-TOKEN"),
+):
+    """Présence Firebase et portefeuille des comptes Think utilisés par Llink."""
+    _require_console_service(x_crypt_console_token)
+    raw_ids = payload.get("think_ids")
+    if not isinstance(raw_ids, list) or not 1 <= len(raw_ids) <= 200:
+        raise HTTPException(status_code=422, detail="think_ids doit être une liste de 1 à 200 identifiants.")
+    normalized_ids = []
+    for raw in raw_ids:
+        think_id = str(raw or "").strip().upper()
+        if not THINK_ID_RE.fullmatch(think_id):
+            raise HTTPException(status_code=422, detail="Un identifiant Think fourni est invalide.")
+        if think_id not in normalized_ids:
+            normalized_ids.append(think_id)
+
+    db = get_db()
+    if db is None:
+        raise HTTPException(status_code=503, detail="Firestore Llink n'est pas connecté.")
+
+    uids = ["think_" + think_id.lower() for think_id in normalized_ids]
+    try:
+        wallet_refs = [db.collection("llink_credit_wallets").document(uid) for uid in uids]
+        wallet_snapshots = list(db.get_all(wallet_refs)) if wallet_refs else []
+        wallet_snapshots_by_uid = {snapshot.id: snapshot for snapshot in wallet_snapshots}
+        wallets_by_uid = {
+            snapshot.id: (snapshot.to_dict() or {})
+            for snapshot in wallet_snapshots
+            if snapshot.exists
+        }
+        firebase_by_uid = {}
+        for batch_start in range(0, len(uids), 100):
+            identifiers = [
+                firebase_auth.UidIdentifier(uid)
+                for uid in uids[batch_start:batch_start + 100]
+            ]
+            if not identifiers:
+                continue
+            result = firebase_auth.get_users(identifiers)
+            firebase_by_uid.update({user.uid: user for user in result.users})
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Impossible de consulter les comptes Llink en lot.") from exc
+
+    accounts = []
+    for think_id, uid in zip(normalized_ids, uids):
+        wallet = wallets_by_uid.get(uid, {})
+        firebase_user = firebase_by_uid.get(uid)
+        accounts.append({
+            "think_id": think_id,
+            "firebase": {
+                "exists": firebase_user is not None,
+                "disabled": bool(firebase_user.disabled) if firebase_user is not None else None,
+            },
+            "wallet_exists": bool(wallet_snapshots_by_uid.get(uid) and wallet_snapshots_by_uid[uid].exists),
+            "wallet": {
+                key: max(0, int(wallet.get(key, 0) or 0))
+                for key in (
+                    "online_balance", "offline_balance", "daily_free_balance",
+                    "reserved_online", "reserved_free", "credit_debt",
+                )
+            },
+        })
+    return {"status": True, "data": accounts}
