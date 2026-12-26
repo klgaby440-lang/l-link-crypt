@@ -40,28 +40,34 @@ def test_crypt_console_can_batch_check_linked_llink_accounts(monkeypatch):
     monkeypatch.setenv("CRYPT_CONSOLE_SERVICE_TOKEN", "console-service-secret-" + ("x" * 40))
 
     class Snapshot:
-        exists = True
+        def __init__(self, uid):
+            self.id = uid
         def to_dict(self):
             return {"online_balance": 12, "offline_balance": 3, "credit_debt": 0}
 
     class Document:
-        def get(self):
-            return Snapshot()
+        def __init__(self, uid):
+            self.uid = uid
 
     class Collection:
         def document(self, uid):
             assert uid == "think_thk-abcdef123456"
-            return Document()
+            return Document(uid)
 
     class FakeFirestore:
         def collection(self, name):
             assert name == "llink_credit_wallets"
             return Collection()
+        def get_all(self, references):
+            return [Snapshot(reference.uid) for reference in references]
 
     monkeypatch.setattr(crypt_console, "get_db", lambda: FakeFirestore())
     monkeypatch.setattr(
-        crypt_console.firebase_auth, "get_user",
-        lambda uid: SimpleNamespace(disabled=False),
+        crypt_console.firebase_auth, "get_users",
+        lambda identifiers: SimpleNamespace(
+            users=[SimpleNamespace(uid=identifiers[0].uid, disabled=False)],
+            not_found=[],
+        ),
     )
     with TestClient(main.app) as client:
         response = client.post(
