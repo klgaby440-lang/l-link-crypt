@@ -167,10 +167,6 @@ def crypt_console_user_accounts_status(
 ):
     """Présence Firebase et portefeuille des comptes Think utilisés par Llink."""
     _require_console_service(x_crypt_console_token)
-    db = get_db()
-    if db is None:
-        raise HTTPException(status_code=503, detail="Firestore Llink n'est pas connecté.")
-
     raw_ids = payload.get("think_ids")
     if not isinstance(raw_ids, list) or len(raw_ids) > 200:
         raise HTTPException(status_code=422, detail="think_ids doit être une liste de 1 à 200 identifiants.")
@@ -181,6 +177,10 @@ def crypt_console_user_accounts_status(
             raise HTTPException(status_code=422, detail="Un identifiant Think fourni est invalide.")
         if think_id not in normalized_ids:
             normalized_ids.append(think_id)
+
+    db = get_db()
+    if db is None:
+        raise HTTPException(status_code=503, detail="Firestore Llink n'est pas connecté.")
 
     accounts = []
     for think_id in normalized_ids:
