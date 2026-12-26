@@ -182,21 +182,38 @@ def crypt_console_user_accounts_status(
     if db is None:
         raise HTTPException(status_code=503, detail="Firestore Llink n'est pas connecté.")
 
-    accounts = []
-    for think_id in normalized_ids:
-        uid = "think_" + think_id.lower()
-        wallet_snapshot = db.collection("llink_credit_wallets").document(uid).get()
-        wallet = wallet_snapshot.to_dict() or {}
-        try:
-            firebase_user = firebase_auth.get_user(uid)
-            firebase = {"exists": True, "disabled": bool(firebase_user.disabled)}
-        except (firebase_auth.UserNotFoundError, NotFound):
-            firebase = {"exists": False, "disabled": None}
+    uids = ["think_" + think_id.lower() for think_id in normalized_ids]
+    try:
+        wallet_refs = [db.collection("llink_credit_wallets").document(uid) for uid in uids]
+        wallet_snapshots = db.get_all(wallet_refs) if wallet_refs else []
+        wallets_by_uid = {
+            snapshot.id: (snapshot.to_dict() or {})
+            for snapshot in wallet_snapshots
+        }
+        firebase_by_uid = {}
+        for batch_start in range(0, len(uids), 100):
+            identifiers = [
+                firebase_auth.UidIdentifier(uid)
+                for uid in uids[batch_start:batch_start + 100]
+            ]
+            if not identifiers:
+                continue
+            result = firebase_auth.get_users(identifiers)
+            firebase_by_uid.update({user.uid: user for user in result.users})
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Impossible de consulter les comptes Llink en lot.") from exc
 
+    accounts = []
+    for think_id, uid in zip(normalized_ids, uids):
+        wallet = wallets_by_uid.get(uid, {})
+        firebase_user = firebase_by_uid.get(uid)
         accounts.append({
             "think_id": think_id,
-            "firebase": firebase,
-            "wallet_exists": bool(wallet_snapshot.exists),
+            "firebase": {
+                "exists": firebase_user is not None,
+                "disabled": bool(firebase_user.disabled) if firebase_user is not None else None,
+            },
+            "wallet_exists": uid in wallets_by_uid,
             "wallet": {
                 key: max(0, int(wallet.get(key, 0) or 0))
                 for key in (
