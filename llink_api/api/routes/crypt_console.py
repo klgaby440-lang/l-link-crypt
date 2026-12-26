@@ -185,10 +185,12 @@ def crypt_console_user_accounts_status(
     uids = ["think_" + think_id.lower() for think_id in normalized_ids]
     try:
         wallet_refs = [db.collection("llink_credit_wallets").document(uid) for uid in uids]
-        wallet_snapshots = db.get_all(wallet_refs) if wallet_refs else []
+        wallet_snapshots = list(db.get_all(wallet_refs)) if wallet_refs else []
+        wallet_snapshots_by_uid = {snapshot.id: snapshot for snapshot in wallet_snapshots}
         wallets_by_uid = {
             snapshot.id: (snapshot.to_dict() or {})
             for snapshot in wallet_snapshots
+            if snapshot.exists
         }
         firebase_by_uid = {}
         for batch_start in range(0, len(uids), 100):
@@ -213,7 +215,7 @@ def crypt_console_user_accounts_status(
                 "exists": firebase_user is not None,
                 "disabled": bool(firebase_user.disabled) if firebase_user is not None else None,
             },
-            "wallet_exists": uid in wallets_by_uid,
+            "wallet_exists": bool(wallet_snapshots_by_uid.get(uid) and wallet_snapshots_by_uid[uid].exists),
             "wallet": {
                 key: max(0, int(wallet.get(key, 0) or 0))
                 for key in (
