@@ -158,3 +158,51 @@ def crypt_console_user_status(
         "status": True,
         "data": {"think_id": normalized, "enabled": not bool(user.disabled)},
     }
+
+
+@router.post("/users/status")
+def crypt_console_user_accounts_status(
+    payload: dict[str, Any],
+    x_crypt_console_token: str | None = Header(default=None, alias="X-CRYPT-CONSOLE-TOKEN"),
+):
+    """Présence Firebase et portefeuille des comptes Think utilisés par Llink."""
+    _require_console_service(x_crypt_console_token)
+    db = get_db()
+    if db is None:
+        raise HTTPException(status_code=503, detail="Firestore Llink n'est pas connecté.")
+
+    raw_ids = payload.get("think_ids")
+    if not isinstance(raw_ids, list) or len(raw_ids) > 200:
+        raise HTTPException(status_code=422, detail="think_ids doit être une liste de 1 à 200 identifiants.")
+    normalized_ids = []
+    for raw in raw_ids:
+        think_id = str(raw or "").strip().upper()
+        if not THINK_ID_RE.fullmatch(think_id):
+            raise HTTPException(status_code=422, detail="Un identifiant Think fourni est invalide.")
+        if think_id not in normalized_ids:
+            normalized_ids.append(think_id)
+
+    accounts = []
+    for think_id in normalized_ids:
+        uid = "think_" + think_id.lower()
+        wallet_snapshot = db.collection("llink_credit_wallets").document(uid).get()
+        wallet = wallet_snapshot.to_dict() or {}
+        try:
+            firebase_user = firebase_auth.get_user(uid)
+            firebase = {"exists": True, "disabled": bool(firebase_user.disabled)}
+        except (firebase_auth.UserNotFoundError, NotFound):
+            firebase = {"exists": False, "disabled": None}
+
+        accounts.append({
+            "think_id": think_id,
+            "firebase": firebase,
+            "wallet_exists": bool(wallet_snapshot.exists),
+            "wallet": {
+                key: max(0, int(wallet.get(key, 0) or 0))
+                for key in (
+                    "online_balance", "offline_balance", "daily_free_balance",
+                    "reserved_online", "reserved_free", "credit_debt",
+                )
+            },
+        })
+    return {"status": True, "data": accounts}
