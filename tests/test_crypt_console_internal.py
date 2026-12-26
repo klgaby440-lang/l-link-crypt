@@ -93,3 +93,10 @@ def test_crypt_console_batch_status_rejects_invalid_think_ids(monkeypatch):
             json={"think_ids": ["not-a-think-id"]},
         )
     assert response.status_code == 422
+
+    empty = client.post(
+        "/api/internal/crypt-console/users/status",
+        headers={"X-CRYPT-CONSOLE-TOKEN": os.environ["CRYPT_CONSOLE_SERVICE_TOKEN"]},
+        json={"think_ids": []},
+    )
+    assert empty.status_code == 422
